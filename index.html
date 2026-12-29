@@ -2,804 +2,349 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0b132b">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <title>Gece Açık Mahalle Fırını &amp; Çay Ocağı</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b132b'/%3E%3Cpath d='M10 9h12l-1.5 6c-.4 1.8.8 3.2.8 5.2 0 3-2.2 5.3-5.3 5.3s-5.3-2.3-5.3-5.3c0-2 1.2-3.4.8-5.2L10 9z' fill='%23e11d48' stroke='%23ffcf6e' stroke-width='1.8'/%3E%3Cpath d='M9 26h14' stroke='%23f5a623' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/base.css">
-  <link rel="stylesheet" href="css/scene.css">
-  <link rel="stylesheet" href="css/ui.css">
+  <link rel="stylesheet" href="css/base.css?v=2.0.1">
+  <link rel="stylesheet" href="css/scene.css?v=2.0.1">
+  <link rel="stylesheet" href="css/ui.css?v=2.0.1">
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Top HUD -->
+    <!-- Top HUD: Kasa, Oyun Saati & Gün, İtibar, Ses, Ayarlar/Duraklat -->
     <header id="hud" class="hud" aria-label="Dükkân göstergeleri">
-      <div class="hud-balance">
-        <div id="hud-money" class="hud-money tabular">0₺</div>
-        <div id="hud-rate" class="hud-rate tabular">Dokunarak başla!</div>
+      <div class="hud-cash-block">
+        <div id="hud-money" class="hud-money tabular">320₺</div>
+        <div id="hud-branch" class="hud-sub">Ümraniye</div>
       </div>
 
-      <button id="hud-branch" class="hud-branch" type="button" aria-label="Şubeler sekmesine git">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/>
-          <circle cx="12" cy="11" r="2.2"/>
-        </svg>
-        <span id="hud-branch-text" class="hud-branch-text">Ümraniye</span>
-        <span id="hud-branch-dot" class="branch-ready-dot" hidden aria-hidden="true"></span>
-      </button>
+      <div class="hud-center">
+        <div id="hud-clock" class="hud-clock tabular">Gün 1 · 20:00</div>
+        <div id="hud-rep" class="hud-rep tabular">★ 3,4</div>
+      </div>
 
-      <button id="btn-mute" class="hud-icon-btn" type="button" aria-label="Sesi kapat" aria-pressed="false">
-        <svg class="icon-mute-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M11 5 6 9H3v6h3l5 4V5z"/>
-          <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
-          <path d="M18.8 5.5a9.5 9.5 0 0 1 0 13"/>
-        </svg>
-        <svg class="icon-mute-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M11 5 6 9H3v6h3l5 4V5z"/>
-          <path d="m16 9 5 6"/>
-          <path d="m21 9-5 6"/>
-        </svg>
-      </button>
-
-      <button id="btn-settings" class="hud-icon-btn" type="button" aria-label="Ayarlar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3"/>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-        </svg>
-      </button>
+      <div class="hud-actions">
+        <button id="btn-mute" class="hud-icon-btn" type="button" aria-label="Sesi kapat" aria-pressed="false">
+          <svg class="icon-mute-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4V5z"/>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+            <path d="M18.8 5.5a9.5 9.5 0 0 1 0 13"/>
+          </svg>
+          <svg class="icon-mute-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4V5z"/>
+            <path d="m16 9 5 6"/>
+            <path d="m21 9-5 6"/>
+          </svg>
+        </button>
+        <button id="btn-settings" class="hud-icon-btn" type="button" aria-label="Ayarlar ve Duraklat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
     </header>
 
-    <!-- Live Top Shop Scene -->
-    <section id="shop-scene" class="shop-scene" data-decor-tier="0" data-branch="0" aria-label="Canlı gece fırını sahnesi">
-      <div class="scene-sky-overlay" aria-hidden="true"></div>
-
-      <svg id="shop-svg" class="shop-svg" viewBox="0 0 390 270" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <!-- Live Cozy Night Bakery Scene -->
+    <section id="shop-scene" class="shop-scene" aria-label="Canlı fırın sahnesi">
+      <svg class="scene-svg" viewBox="0 0 390 232" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          <radialGradient id="grad-shop-glow" cx="50%" cy="62%" r="58%">
-            <stop offset="0%" stop-color="#ffcf6e" stop-opacity="0.46"/>
-            <stop offset="52%" stop-color="#f5a623" stop-opacity="0.20"/>
-            <stop offset="100%" stop-color="#f5a623" stop-opacity="0"/>
+          <radialGradient id="amberShopGlow" cx="50%" cy="62%" r="58%">
+            <stop offset="0%" stop-color="#ffcf6e" stop-opacity="0.48"/>
+            <stop offset="55%" stop-color="#d97706" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="#0b132b" stop-opacity="0"/>
           </radialGradient>
-          <radialGradient id="grad-horizon-haze" cx="50%" cy="100%" r="72%">
-            <stop offset="0%" stop-color="#f5a623" stop-opacity="0.16"/>
-            <stop offset="60%" stop-color="#f5a623" stop-opacity="0.04"/>
-            <stop offset="100%" stop-color="#f5a623" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="grad-lantern-halo" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ffcf6e" stop-opacity="0.72"/>
-            <stop offset="48%" stop-color="#f5a623" stop-opacity="0.28"/>
-            <stop offset="100%" stop-color="#f5a623" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="grad-moon-halo" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#fff7e6" stop-opacity="0.32"/>
-            <stop offset="55%" stop-color="#ffcf6e" stop-opacity="0.08"/>
-            <stop offset="100%" stop-color="#ffcf6e" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="grad-spill" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ffcf6e" stop-opacity="0.44"/>
-            <stop offset="58%" stop-color="#f5a623" stop-opacity="0.16"/>
-            <stop offset="100%" stop-color="#f5a623" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="grad-oven-glow" cx="50%" cy="68%" r="58%">
-            <stop offset="0%" stop-color="#ffcf6e" stop-opacity="0.95"/>
-            <stop offset="46%" stop-color="#f5a623" stop-opacity="0.72"/>
-            <stop offset="100%" stop-color="#b45309" stop-opacity="0"/>
-          </radialGradient>
-          <linearGradient id="grad-wood-counter" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#8c5228"/>
-            <stop offset="16%" stop-color="#6a3b1b"/>
-            <stop offset="100%" stop-color="#3c2211"/>
+          <linearGradient id="lightCone" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#ffcf6e" stop-opacity="0.34"/>
+            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
           </linearGradient>
-          <linearGradient id="grad-facade" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#342016"/>
-            <stop offset="100%" stop-color="#22140d"/>
-          </linearGradient>
-          <linearGradient id="grad-glass" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#fff7e6" stop-opacity="0.24"/>
-            <stop offset="50%" stop-color="#7dd3fc" stop-opacity="0.08"/>
-            <stop offset="100%" stop-color="#fff7e6" stop-opacity="0.12"/>
+          <radialGradient id="ovenFire" cx="50%" cy="80%" r="62%">
+            <stop offset="0%" stop-color="#fff0a6" stop-opacity="0.95"/>
+            <stop offset="40%" stop-color="#fb923c" stop-opacity="0.82"/>
+            <stop offset="100%" stop-color="#b91c1c" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="copperGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#9a4b1f"/>
+            <stop offset="42%" stop-color="#f5b041"/>
+            <stop offset="100%" stop-color="#7a3412"/>
           </linearGradient>
         </defs>
 
-        <!-- Layer 0: Night Sky, Stars & Crescent Moon -->
-        <g id="layer-sky">
-          <rect x="0" y="96" width="390" height="122" fill="url(#grad-horizon-haze)"/>
-          <!-- Stars -->
-          <circle class="star" cx="24" cy="24" r="1.2" fill="#fff7e6"/>
-          <circle class="star" cx="58" cy="42" r="0.9" fill="#fde68a"/>
-          <circle class="star" cx="84" cy="18" r="1.3" fill="#fff7e6"/>
-          <circle class="star" cx="118" cy="36" r="0.8" fill="#c8d0e0"/>
-          <circle class="star" cx="148" cy="16" r="1.1" fill="#fde68a"/>
-          <circle class="star" cx="176" cy="44" r="0.9" fill="#fff7e6"/>
-          <circle class="star" cx="206" cy="22" r="1.4" fill="#fff7e6"/>
-          <circle class="star" cx="238" cy="38" r="0.9" fill="#fde68a"/>
-          <circle class="star" cx="268" cy="15" r="1.1" fill="#fff7e6"/>
-          <circle class="star" cx="294" cy="46" r="0.8" fill="#c8d0e0"/>
-          <circle class="star" cx="314" cy="20" r="1.0" fill="#fde68a"/>
-          <circle class="star" cx="366" cy="62" r="1.0" fill="#fff7e6"/>
-          <circle class="star" cx="38" cy="64" r="0.9" fill="#fff7e6"/>
-          <circle class="star" cx="12" cy="52" r="0.8" fill="#fde68a"/>
-          <circle class="star" cx="164" cy="28" r="0.7" fill="#c8d0e0"/>
-          <circle class="star" cx="252" cy="54" r="0.8" fill="#fff7e6"/>
-          <!-- Crescent Moon -->
-          <circle cx="342" cy="34" r="32" fill="url(#grad-moon-halo)"/>
-          <path d="M348 21a14 14 0 1 0 0 26 11.2 11.2 0 1 1 0-26z" fill="#fde68a"/>
+        <!-- Distant Istanbul Night Skyline -->
+        <g fill="#0e1730" opacity="0.9">
+          <rect x="0" y="96" width="44" height="100"/>
+          <rect x="46" y="74" width="38" height="122"/>
+          <rect x="308" y="68" width="46" height="128"/>
+          <rect x="356" y="90" width="40" height="106"/>
+        </g>
+        <!-- Tiny warm apartment windows -->
+        <g fill="#fde68a" opacity="0.45">
+          <rect x="12" y="108" width="5" height="7" rx="1"/>
+          <rect x="26" y="118" width="5" height="7" rx="1"/>
+          <rect x="56" y="88" width="6" height="8" rx="1"/>
+          <rect x="68" y="106" width="6" height="8" rx="1"/>
+          <rect x="320" y="84" width="6" height="8" rx="1"/>
+          <rect x="336" y="102" width="6" height="8" rx="1"/>
+          <rect x="368" y="104" width="5" height="7" rx="1"/>
         </g>
 
-        <!-- Layer 1: Istanbul Apartment Silhouettes -->
-        <g id="layer-city">
-          <!-- Back row -->
-          <g fill="#0e1833">
-            <rect x="0" y="96" width="44" height="118"/>
-            <rect x="42" y="76" width="52" height="138"/>
-            <rect x="92" y="88" width="40" height="126"/>
-            <rect x="258" y="84" width="48" height="130"/>
-            <rect x="304" y="68" width="46" height="146"/>
-            <rect x="348" y="92" width="42" height="122"/>
-            <!-- Tiny TV antennas / chimneys -->
-            <rect x="54" y="64" width="6" height="12"/>
-            <line x1="78" y1="62" x2="78" y2="76" stroke="#0e1833" stroke-width="1.5"/>
-            <line x1="72" y1="65" x2="84" y2="65" stroke="#0e1833" stroke-width="1.2"/>
-            <rect x="318" y="57" width="7" height="11"/>
-            <line x1="336" y1="54" x2="336" y2="68" stroke="#0e1833" stroke-width="1.4"/>
-          </g>
-          <!-- Glowing windows -->
-          <g fill="#ffcf6e" opacity="0.72">
-            <rect x="10" y="110" width="6" height="7" rx="0.8" opacity="0.55"/>
-            <rect x="22" y="128" width="6" height="7" rx="0.8" class="win-flicker"/>
-            <rect x="52" y="88" width="6" height="7" rx="0.8" opacity="0.65"/>
-            <rect x="66" y="88" width="6" height="7" rx="0.8" opacity="0.4"/>
-            <rect x="78" y="102" width="6" height="7" rx="0.8" opacity="0.55"/>
-            <rect x="268" y="96" width="6" height="7" rx="0.8" opacity="0.5"/>
-            <rect x="284" y="96" width="6" height="7" rx="0.8" class="win-flicker-b"/>
-            <rect x="314" y="80" width="6" height="7" rx="0.8" opacity="0.75"/>
-            <rect x="328" y="80" width="6" height="7" rx="0.8" opacity="0.45"/>
-            <rect x="314" y="96" width="6" height="7" rx="0.8" class="win-flicker"/>
-            <rect x="358" y="104" width="6" height="7" rx="0.8" opacity="0.55"/>
-            <rect x="372" y="120" width="6" height="7" rx="0.8" opacity="0.45"/>
-          </g>
-          <!-- Mid foreground framing buildings -->
-          <g fill="#12203e">
-            <rect x="-4" y="118" width="26" height="96"/>
-            <rect x="368" y="112" width="26" height="102"/>
-            <rect x="4" y="130" width="6" height="7" rx="0.8" fill="#fde68a" opacity="0.4"/>
-            <rect x="376" y="126" width="6" height="7" rx="0.8" fill="#ffcf6e" opacity="0.5"/>
-          </g>
+        <!-- Stars & Crescent Moon -->
+        <g fill="#fff7e6">
+          <circle class="star" cx="42" cy="24" r="1.3"/>
+          <circle class="star s2" cx="98" cy="18" r="1.1"/>
+          <circle class="star s3" cx="152" cy="30" r="1.2"/>
+          <circle class="star" cx="222" cy="20" r="1.1"/>
+          <circle class="star s2" cx="276" cy="32" r="1.3"/>
+          <circle class="star s3" cx="312" cy="20" r="1.0"/>
+          <circle class="star" cx="188" cy="14" r="0.9"/>
+        </g>
+        <g transform="translate(342, 34)">
+          <circle cx="0" cy="0" r="14" fill="#fde68a"/>
+          <circle cx="5" cy="-3" r="12" fill="#0b132b"/>
         </g>
 
-        <!-- Layer 2: Warm Brick Bakery Shell & Brass Signboard -->
-        <g id="layer-shop-shell">
-          <!-- Roof cornice -->
-          <rect x="16" y="82" width="358" height="12" rx="3" fill="#462819" stroke="#6a3b1b" stroke-width="1"/>
-          <rect x="20" y="94" width="350" height="122" fill="url(#grad-facade)"/>
-          <!-- Brick texture hint -->
-          <g fill="#452719" opacity="0.45">
-            <rect x="24" y="104" width="16" height="5" rx="1"/>
-            <rect x="46" y="104" width="16" height="5" rx="1"/>
-            <rect x="330" y="104" width="16" height="5" rx="1"/>
-            <rect x="350" y="104" width="14" height="5" rx="1"/>
-            <rect x="22" y="122" width="12" height="5" rx="1"/>
-            <rect x="356" y="122" width="12" height="5" rx="1"/>
-          </g>
-          <!-- Warm lit interior opening -->
-          <rect x="26" y="106" width="338" height="82" rx="4" fill="#2d1a10" stroke="#78421e" stroke-width="2"/>
-          <rect x="28" y="108" width="334" height="78" rx="3" fill="url(#grad-shop-glow)"/>
-          <!-- Interior tiled backsplash hint -->
-          <rect x="28" y="152" width="334" height="34" fill="#4a2b18" opacity="0.55"/>
-          <!-- Side wood pillars -->
-          <rect x="18" y="94" width="10" height="122" fill="#4c2b17"/>
-          <rect x="362" y="94" width="10" height="122" fill="#4c2b17"/>
-          <!-- Base hanging bulb over semaver (always visible from start) -->
-          <g>
-            <line x1="72" y1="106" x2="72" y2="117" stroke="#1f1204" stroke-width="1.5"/>
-            <circle cx="72" cy="121" r="22" fill="url(#grad-lantern-halo)" opacity="0.65"/>
-            <circle cx="72" cy="120" r="3.6" fill="#ffcf6e"/>
-            <path d="M67 118h10l-1.5-3h-7z" fill="#b45309"/>
-          </g>
-          <!-- Main Brass Signboard -->
-          <g id="shop-signboard">
-            <rect x="92" y="62" width="206" height="28" rx="5" fill="#2c1b0e" stroke="#f5a623" stroke-width="2"/>
-            <rect x="96" y="66" width="198" height="20" rx="3" fill="none" stroke="#ffcf6e" stroke-opacity="0.4" stroke-width="0.8"/>
-            <circle cx="101" cy="76" r="1.8" fill="#ffcf6e"/>
-            <circle cx="289" cy="76" r="1.8" fill="#ffcf6e"/>
-            <text id="sign-branch-text" x="195" y="80.5" text-anchor="middle" fill="#ffcf6e" font-size="12.5" font-weight="800" letter-spacing="1.2">ÜMRANİYE FIRINI</text>
-          </g>
+        <!-- Shop Facade & Warm Interior Glow -->
+        <rect x="26" y="64" width="338" height="122" rx="8" fill="#2c1b0e" stroke="#6b3e1f" stroke-width="2.5"/>
+        <rect x="34" y="72" width="322" height="106" rx="4" fill="#3a2313"/>
+        <rect x="34" y="72" width="322" height="106" rx="4" fill="url(#amberShopGlow)"/>
+
+        <!-- Soft light cones spilling onto sidewalk -->
+        <polygon points="34,178 140,178 166,232 6,232" fill="url(#lightCone)" opacity="0.5"/>
+        <polygon points="150,178 260,178 290,232 124,232" fill="url(#lightCone)" opacity="0.55"/>
+        <polygon points="270,178 356,178 386,232 252,232" fill="url(#lightCone)" opacity="0.45"/>
+
+        <!-- Hanging warm pendant lamps -->
+        <g stroke="#2a1608" stroke-width="1.4">
+          <line x1="88" y1="72" x2="88" y2="92"/>
+          <line x1="196" y1="72" x2="196" y2="90"/>
+          <line x1="302" y1="72" x2="302" y2="92"/>
+        </g>
+        <g fill="#ffcf6e">
+          <ellipse cx="88" cy="94" rx="10" ry="4"/>
+          <ellipse cx="196" cy="92" rx="10" ry="4"/>
+          <ellipse cx="302" cy="94" rx="10" ry="4"/>
         </g>
 
-        <!-- Layer 3: Progressive & Upgrade-Driven Decor -->
-        <g id="layer-decor">
-          <!-- Tier 1: Striped Awning (Tente) + Potted Geraniums -->
-          <g id="decor-awning" class="decor-item" data-decor-tier-min="1">
-            <g>
-              <path d="M18 93h354l6 17H12z" fill="#9f1239"/>
-              <path d="M36 93h28l2 17H34z" fill="#fff7e6" opacity="0.88"/>
-              <path d="M92 93h28l1 17H91z" fill="#fff7e6" opacity="0.88"/>
-              <path d="M148 93h28v17h-28z" fill="#fff7e6" opacity="0.88"/>
-              <path d="M204 93h28v17h-28z" fill="#fff7e6" opacity="0.88"/>
-              <path d="M260 93h28l-1 17h-28z" fill="#fff7e6" opacity="0.88"/>
-              <path d="M316 93h28l-2 17h-28z" fill="#fff7e6" opacity="0.88"/>
-              <rect x="12" y="109" width="366" height="3" rx="1.5" fill="#7c1d2e"/>
-            </g>
-            <!-- Potted geraniums flanking facade -->
-            <g transform="translate(8,192)">
-              <polygon points="2,14 14,14 12,24 4,24" fill="#b45309"/>
-              <circle cx="6" cy="11" r="4" fill="#15803d"/>
-              <circle cx="11" cy="11" r="3.5" fill="#166534"/>
-              <circle cx="8" cy="8" r="2.2" fill="#e11d48"/>
-              <circle cx="12" cy="9" r="1.8" fill="#fb7185"/>
-            </g>
-            <g transform="translate(366,192)">
-              <polygon points="2,14 14,14 12,24 4,24" fill="#b45309"/>
-              <circle cx="6" cy="11" r="4" fill="#15803d"/>
-              <circle cx="11" cy="11" r="3.5" fill="#166534"/>
-              <circle cx="7" cy="8.5" r="2.1" fill="#e11d48"/>
-              <circle cx="11.5" cy="8" r="1.9" fill="#fb7185"/>
-            </g>
-          </g>
-
-          <!-- Tier 2 / decor_lamba: Festoon String Lights & Ottoman Brass Lantern -->
-          <g id="decor-lamba" class="decor-item" data-decor-flag="lamba" data-decor-tier-min="2">
-            <path d="M18 115 Q 105 131 195 117 Q 285 131 372 115" fill="none" stroke="#1f1204" stroke-width="1.3"/>
-            <g fill="#ffcf6e">
-              <circle class="festoon-bulb" cx="46" cy="120" r="2.7"/>
-              <circle class="festoon-bulb" cx="80" cy="124" r="2.9"/>
-              <circle class="festoon-bulb" cx="116" cy="124" r="2.7"/>
-              <circle class="festoon-bulb" cx="156" cy="121" r="2.9"/>
-              <circle class="festoon-bulb" cx="195" cy="117" r="2.9"/>
-              <circle class="festoon-bulb" cx="234" cy="121" r="2.7"/>
-              <circle class="festoon-bulb" cx="274" cy="124" r="2.9"/>
-              <circle class="festoon-bulb" cx="310" cy="124" r="2.7"/>
-              <circle class="festoon-bulb" cx="344" cy="120" r="2.9"/>
-            </g>
-            <!-- Hanging Ottoman Night Lantern (right pillar) -->
-            <g transform="translate(362, 114)">
-              <circle class="lantern-halo" cx="0" cy="20" r="28" fill="url(#grad-lantern-halo)"/>
-              <line x1="0" y1="0" x2="0" y2="11" stroke="#f5a623" stroke-width="1.4"/>
-              <path d="M-5 12h10l-2-3h-6z" fill="#b45309"/>
-              <rect x="-5" y="12" width="10" height="12" rx="3" fill="#ffcf6e" stroke="#b45309" stroke-width="1.2"/>
-              <rect x="-2.5" y="15" width="5" height="6" rx="1" fill="#fff7e6"/>
-              <path d="M-4 24h8l-4 4z" fill="#b45309"/>
-            </g>
-          </g>
-
-          <!-- Tier 4 / decor_ocak: Tall Copper Chimney Right of Signboard (clear of text) -->
-          <g id="decor-ocak" class="decor-item" data-decor-flag="ocak" data-decor-tier-min="4">
-            <rect x="306" y="48" width="16" height="35" rx="2" fill="#5c3317" stroke="#f5a623" stroke-width="1"/>
-            <rect x="303" y="45" width="22" height="5" rx="1.5" fill="#b45309" stroke="#ffcf6e" stroke-width="0.9"/>
-            <path class="steam-curl s1" d="M311 43q-3-5 2-10" fill="none" stroke="#fff7e6" stroke-width="1.4" stroke-linecap="round"/>
-            <path class="steam-curl s3" d="M318 42q3-5 -1-9" fill="none" stroke="#fde68a" stroke-width="1.2" stroke-linecap="round"/>
-          </g>
-
-          <!-- Tier 5 / decor_tabela: Rooftop Neon Crest & Double Festive Lights -->
-          <g id="decor-tabela" class="decor-item" data-decor-flag="tabela" data-decor-tier-min="5">
-            <rect x="16" y="81" width="358" height="2.5" rx="1.2" fill="#ffcf6e" opacity="0.88"/>
-            <!-- Rooftop glowing crescent-star crest above signboard -->
-            <g transform="translate(195, 44)">
-              <circle cx="0" cy="4" r="18" fill="url(#grad-lantern-halo)" opacity="0.68"/>
-              <path d="M-26 16h52l-4-14h-44z" fill="#2c1b0e" stroke="#ffcf6e" stroke-width="1.2"/>
-              <path d="M-3 3a6 6 0 1 0 0 12 4.8 4.8 0 1 1 0-12z" fill="#ffcf6e"/>
-              <polygon points="7,6 8,8.6 10.8,8.6 8.6,10.2 9.4,12.8 7,11.2 4.6,12.8 5.4,10.2 3.2,8.6 6,8.6" fill="#fde68a"/>
-            </g>
-            <!-- Extra festoon corner glow -->
-            <circle class="festoon-bulb" cx="26" cy="96" r="2.2" fill="#fde68a"/>
-            <circle class="festoon-bulb" cx="364" cy="96" r="2.2" fill="#fde68a"/>
-            <circle class="festoon-bulb" cx="98" cy="60" r="2.0" fill="#ffcf6e"/>
-            <circle class="festoon-bulb" cx="292" cy="60" r="2.0" fill="#ffcf6e"/>
-          </g>
+        <!-- Signboard -->
+        <g transform="translate(195, 58)">
+          <rect class="equip-neon-ring" x="-92" y="-17" width="184" height="34" rx="9" fill="none" stroke="#ffcf6e" stroke-width="2.5" opacity="0.7"/>
+          <rect x="-88" y="-13" width="176" height="26" rx="7" fill="#170f08" stroke="#f5a623" stroke-width="2"/>
+          <text id="sign-branch-text" x="0" y="4.5" text-anchor="middle" fill="#ffcf6e" font-size="12.5" font-weight="800" letter-spacing="1.2">ÜMRANİYE FIRINI</text>
         </g>
 
-        <!-- Layer 4: Staff Silhouettes + 4 Stations + Wooden Counter -->
-        <g id="layer-stations">
-          <!-- Staff Layer (behind counter; outer g holds SVG translate, inner g runs CSS animation) -->
-          <g id="layer-staff">
-            <!-- Çırak (Lv. 1+) -->
-            <g id="staff-cirak" class="staff-member staff-cirak" transform="translate(100, 128)">
-              <g class="staff-anim">
-                <circle cx="0" cy="4" r="6" fill="#e8c3a0"/>
-                <path d="M-6 2q6-6 12 0z" fill="#2c1b0e"/>
-                <path d="M-8 11q8-3 16 0l1 22h-18z" fill="#475569"/>
-                <path d="M-5 15h10v16h-10z" fill="#fff7e6" opacity="0.9"/>
-              </g>
-            </g>
-            <!-- Garson (Lv. 25+) -->
-            <g id="staff-garson" class="staff-member staff-garson" transform="translate(190, 126)">
-              <g class="staff-anim">
-                <circle cx="0" cy="4" r="6" fill="#e3b893"/>
-                <path d="M-6 1q6-5 12 0z" fill="#1e293b"/>
-                <path d="M-8 11h16l1 24h-18z" fill="#fff7e6"/>
-                <path d="M-8 15h16v6h-16z" fill="#9f1239"/>
-                <!-- Round tea tray held aloft -->
-                <rect x="6" y="13" width="16" height="2" rx="1" fill="#f5a623"/>
-                <path d="M9 10h4l-.6 3h-2.8z" fill="#e11d48"/>
-                <path d="M15 10h4l-.6 3h-2.8z" fill="#e11d48"/>
-              </g>
-            </g>
-            <!-- Baş Usta (Lv. 50+) -->
-            <g id="staff-usta" class="staff-member staff-usta" transform="translate(274, 124)">
-              <g class="staff-anim">
-                <!-- Tall white baker toque -->
-                <circle cx="-3" cy="-2" r="4.5" fill="#fff7e6"/>
-                <circle cx="3" cy="-2" r="4.5" fill="#fff7e6"/>
-                <circle cx="0" cy="-4" r="5" fill="#fff7e6"/>
-                <rect x="-6" y="0" width="12" height="5" fill="#f1e8d6"/>
-                <circle cx="0" cy="9" r="6" fill="#e0b08a"/>
-                <path d="M-9 16h18l2 24h-22z" fill="#fff7e6"/>
-                <rect x="-4" y="21" width="8" height="2" rx="1" fill="#b45309"/>
-              </g>
-            </g>
-          </g>
-
-          <!-- Station 1: Çay Ocağı (Semaver) — Always active -->
-          <g id="station-cay" class="station-group" data-station="cay" data-state="active">
-            <circle class="milestone-ring" cx="66" cy="156" r="28" fill="none" stroke="#ffcf6e" stroke-width="3"/>
-            <!-- Soft warm halo behind samovar -->
-            <circle class="station-active-light" cx="66" cy="160" r="30" fill="url(#grad-lantern-halo)" opacity="0.45"/>
-            <!-- Steam curls -->
-            <path class="steam-curl s1" d="M58 128q-3-6 2-11t1-10" fill="none" stroke="#fff7e6" stroke-width="1.6" stroke-linecap="round"/>
-            <path class="steam-curl s2" d="M67 126q4-5 -1-11t2-10" fill="none" stroke="#fff7e6" stroke-width="1.4" stroke-linecap="round"/>
-            <path class="steam-curl s3" d="M76 130q3-5 -1-10t1-9" fill="none" stroke="#fde68a" stroke-width="1.3" stroke-linecap="round"/>
-            <!-- Samovar base & firebox -->
-            <rect x="46" y="176" width="38" height="8" rx="2" fill="#92400e"/>
-            <rect x="52" y="148" width="26" height="28" rx="4" fill="#d97706" stroke="#ffcf6e" stroke-width="0.9"/>
-            <rect x="55" y="150" width="5" height="24" rx="2" fill="#ffcf6e" opacity="0.38"/>
-            <!-- Glowing ember firebox window -->
-            <rect x="59" y="165" width="12" height="7" rx="1.5" fill="#9f1239"/>
-            <rect x="61" y="167" width="8" height="4" rx="1" fill="#f5a623"/>
-            <!-- Upper demlik teapot -->
-            <ellipse cx="65" cy="143" rx="11" ry="6.5" fill="#b45309" stroke="#ffcf6e" stroke-width="0.8"/>
-            <ellipse cx="65" cy="137" rx="6" ry="2.2" fill="#ffcf6e"/>
-            <circle cx="65" cy="134" r="2" fill="#2c1b0e"/>
-            <!-- Brass handles & spout -->
-            <path d="M52 156c-5 0-5 10 0 10" fill="none" stroke="#f5a623" stroke-width="1.8"/>
-            <path d="M78 158h8l2 5" fill="none" stroke="#ffcf6e" stroke-width="2" stroke-linecap="round"/>
-            <!-- Animated tea stream into glass -->
-            <line class="tea-stream" x1="88" y1="163" x2="88" y2="176" stroke="#e11d48" stroke-width="2.6" stroke-linecap="round"/>
-            <!-- Glowing ince belli Turkish tea glass -->
-            <g transform="translate(81, 169)">
-              <ellipse cx="7" cy="15" rx="7" ry="2" fill="#fff7e6" opacity="0.85"/>
-              <path d="M3 3h8l-1 4.5c-.3 1.4.8 2.8.8 4.4 0 1.8-1.4 3.1-3.8 3.1S3.2 13.7 3.2 11.9c0-1.6 1.1-3 .8-4.4L3 3z" fill="#e11d48" stroke="#fff7e6" stroke-width="0.9"/>
-              <path d="M3 3h8l-.5 2.4h-7z" fill="#fff7e6" opacity="0.35"/>
-            </g>
-          </g>
-
-          <!-- Station 2: Simit Tezgâhı -->
-          <g id="station-simit" class="station-group" data-station="simit" data-state="locked">
-            <circle class="milestone-ring" cx="150" cy="164" r="30" fill="none" stroke="#ffcf6e" stroke-width="3"/>
-            <!-- Down-light strip -->
-            <rect class="station-active-light" x="118" y="143" width="64" height="3" rx="1.5" fill="#ffcf6e"/>
-            <!-- Slanted glass vitrine -->
-            <polygon points="116,144 184,144 188,184 112,184" fill="#2c1b0e" stroke="#f5a623" stroke-width="1.3"/>
-            <polygon points="119,147 181,147 184,181 116,181" fill="#3a2417"/>
-            <!-- Stacked golden sesame simit rings -->
-            <g>
-              <circle cx="134" cy="171" r="8" fill="none" stroke="#b45309" stroke-width="4.2"/>
-              <circle cx="134" cy="171" r="8" fill="none" stroke="#f5a623" stroke-width="2.4"/>
-              <circle cx="134" cy="160" r="7.5" fill="none" stroke="#d97706" stroke-width="4"/>
-              <circle cx="134" cy="160" r="7.5" fill="none" stroke="#fbbf24" stroke-width="2.1"/>
-              <circle cx="158" cy="171" r="8" fill="none" stroke="#b45309" stroke-width="4.2"/>
-              <circle cx="158" cy="171" r="8" fill="none" stroke="#fbbf24" stroke-width="2.4"/>
-              <circle cx="168" cy="161" r="7.5" fill="none" stroke="#d97706" stroke-width="4"/>
-              <circle cx="168" cy="161" r="7.5" fill="none" stroke="#f5a623" stroke-width="2.1"/>
-              <!-- Tiny sesame dots -->
-              <circle cx="130" cy="154" r="0.9" fill="#fff7e6"/>
-              <circle cx="138" cy="156" r="0.9" fill="#fff7e6"/>
-              <circle cx="154" cy="165" r="0.9" fill="#fff7e6"/>
-              <circle cx="162" cy="167" r="0.9" fill="#fff7e6"/>
-              <circle cx="168" cy="154" r="0.9" fill="#fff7e6"/>
-            </g>
-            <!-- Glass overlay & animated sheen -->
-            <polygon points="119,147 181,147 184,181 116,181" fill="url(#grad-glass)"/>
-            <polygon class="vitrine-sheen" points="128,147 139,147 129,181 118,181" fill="#fff7e6" opacity="0.28"/>
-            <!-- Lock hint -->
-            <g class="lock-hint" transform="translate(142, 156)">
-              <rect x="0" y="6" width="16" height="12" rx="2.5" fill="#0b132b" stroke="#94a3b8" stroke-width="1.2"/>
-              <path d="M4 6V4a4 4 0 0 1 8 0v2" fill="none" stroke="#94a3b8" stroke-width="1.4"/>
-            </g>
-          </g>
-
-          <!-- Station 3: Poğaça & Börek Fırını (Taş Fırın) -->
-          <g id="station-borek" class="station-group" data-station="pogaca" data-state="locked">
-            <circle class="milestone-ring" cx="234" cy="158" r="36" fill="none" stroke="#ffcf6e" stroke-width="3"/>
-            <!-- Steam curls rising from stone oven -->
-            <path class="steam-curl s1" d="M222 142q-3-6 2-11" fill="none" stroke="#fff7e6" stroke-width="1.4" stroke-linecap="round"/>
-            <path class="steam-curl s2" d="M244 140q4-5 -1-11" fill="none" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round"/>
-            <!-- Arched brick masonry oven -->
-            <path d="M196 184v-36a38 30 0 0 1 76 0v36z" fill="#7c2d12" stroke="#b45309" stroke-width="1.6"/>
-            <path d="M204 184v-28a30 24 0 0 1 60 0v28z" fill="#5c2410"/>
-            <!-- Brick arc accents -->
-            <path d="M210 144a24 19 0 0 1 48 0" fill="none" stroke="#d97706" stroke-width="1.2" stroke-dasharray="6 4"/>
-            <!-- Dark cavity & warm pulsing fire -->
-            <path d="M213 176v-15a21 17 0 0 1 42 0v15z" fill="#1f0d06"/>
-            <ellipse class="oven-fire" cx="234" cy="166" rx="19" ry="12" fill="url(#grad-oven-glow)"/>
-            <path class="oven-fire f2" d="M226 174q4-12 8-4 4-10 8 4z" fill="#ffcf6e"/>
-            <!-- Golden börek/poğaça tray in front -->
-            <rect x="202" y="175" width="64" height="9" rx="2" fill="#92400e" stroke="#f5a623" stroke-width="0.9"/>
-            <ellipse cx="215" cy="176" rx="6" ry="3.5" fill="#fbbf24"/>
-            <ellipse cx="228" cy="176" rx="6" ry="3.5" fill="#f5a623"/>
-            <rect x="237" y="173" width="22" height="5" rx="2" fill="#fde68a" stroke="#d97706" stroke-width="0.8"/>
-            <!-- Wooden peel leaning aside -->
-            <line x1="271" y1="126" x2="266" y2="184" stroke="#8c5228" stroke-width="2.4" stroke-linecap="round"/>
-            <!-- Lock hint -->
-            <g class="lock-hint" transform="translate(226, 152)">
-              <rect x="0" y="6" width="16" height="12" rx="2.5" fill="#0b132b" stroke="#94a3b8" stroke-width="1.2"/>
-              <path d="M4 6V4a4 4 0 0 1 8 0v2" fill="none" stroke="#94a3b8" stroke-width="1.4"/>
-            </g>
-          </g>
-
-          <!-- Station 4: Künefe & Tatlı Standı -->
-          <g id="station-kunefe" class="station-group" data-station="kunefe" data-state="locked">
-            <circle class="milestone-ring" cx="322" cy="164" r="30" fill="none" stroke="#ffcf6e" stroke-width="3"/>
-            <!-- Canopy brass lamp -->
-            <line x1="322" y1="106" x2="322" y2="124" stroke="#1f1204" stroke-width="1.4"/>
-            <path class="station-active-light" d="M312 128h20l-4-5h-12z" fill="#d97706"/>
-            <circle class="station-active-light" cx="322" cy="134" r="24" fill="url(#grad-lantern-halo)" opacity="0.4"/>
-            <!-- Sweet steam curls -->
-            <path class="steam-curl s2" d="M314 156q-3-5 2-10" fill="none" stroke="#fde68a" stroke-width="1.3" stroke-linecap="round"/>
-            <path class="steam-curl s3" d="M330 156q3-5 -1-10" fill="none" stroke="#fff7e6" stroke-width="1.3" stroke-linecap="round"/>
-            <!-- Copper circular burner stand -->
-            <rect x="292" y="168" width="60" height="16" rx="3" fill="#7c2d12" stroke="#f5a623" stroke-width="1.1"/>
-            <!-- Flame ring glow -->
-            <ellipse class="kunefe-glow" cx="322" cy="167" rx="22" ry="3.2" fill="#f5a623"/>
-            <!-- Wide brass künefe pan -->
-            <ellipse cx="322" cy="165" rx="25" ry="6.2" fill="#f5a623" stroke="#ffcf6e" stroke-width="1"/>
-            <!-- Caramelized orange-gold künefe disc -->
-            <ellipse cx="322" cy="163.5" rx="21" ry="4.5" fill="#d97706"/>
-            <ellipse cx="322" cy="163" rx="18" ry="3.5" fill="#f59e0b"/>
-            <!-- Crushed pistachio dusting (SVG green accents) -->
-            <circle cx="314" cy="162.5" r="1.4" fill="#4ade80"/>
-            <circle cx="319" cy="164" r="1.2" fill="#4ade80"/>
-            <circle cx="324" cy="162" r="1.5" fill="#4ade80"/>
-            <circle cx="329" cy="163.8" r="1.3" fill="#4ade80"/>
-            <circle cx="322" cy="163.2" r="1.1" fill="#86efac"/>
-            <!-- Small syrup jug -->
-            <rect x="348" y="164" width="7" height="14" rx="2" fill="#fde68a" opacity="0.85"/>
-            <!-- Lock hint -->
-            <g class="lock-hint" transform="translate(314, 152)">
-              <rect x="0" y="6" width="16" height="12" rx="2.5" fill="#0b132b" stroke="#94a3b8" stroke-width="1.2"/>
-              <path d="M4 6V4a4 4 0 0 1 8 0v2" fill="none" stroke="#94a3b8" stroke-width="1.4"/>
-            </g>
-          </g>
-
-          <!-- Wooden Front Counter -->
-          <g id="shop-counter">
-            <rect x="18" y="184" width="354" height="31" rx="2" fill="url(#grad-wood-counter)" stroke="#2c1b0e" stroke-width="1"/>
-            <!-- Countertop bright wood bevel -->
-            <rect x="16" y="182" width="358" height="5" rx="2" fill="#a46131"/>
-            <!-- Subtle vertical slat lines -->
-            <g stroke="#2c1b0e" stroke-opacity="0.45" stroke-width="1">
-              <line x1="62" y1="188" x2="62" y2="214"/>
-              <line x1="106" y1="188" x2="106" y2="214"/>
-              <line x1="150" y1="188" x2="150" y2="214"/>
-              <line x1="195" y1="188" x2="195" y2="214"/>
-              <line x1="238" y1="188" x2="238" y2="214"/>
-              <line x1="282" y1="188" x2="282" y2="214"/>
-              <line x1="326" y1="188" x2="326" y2="214"/>
-            </g>
-            <!-- Station cycle progress hairline hints -->
-            <rect x="34" y="189" width="64" height="2.4" rx="1.2" fill="#1a120b"/>
-            <rect id="cycle-cay" class="station-cycle-bar" x="34" y="189" width="64" height="2.4" rx="1.2" fill="#f5a623" style="transform: scaleX(0);"/>
-            <rect x="118" y="189" width="64" height="2.4" rx="1.2" fill="#1a120b"/>
-            <rect id="cycle-simit" class="station-cycle-bar" x="118" y="189" width="64" height="2.4" rx="1.2" fill="#fbbf24" style="transform: scaleX(0);"/>
-            <rect x="202" y="189" width="64" height="2.4" rx="1.2" fill="#1a120b"/>
-            <rect id="cycle-pogaca" class="station-cycle-bar" x="202" y="189" width="64" height="2.4" rx="1.2" fill="#f59e0b" style="transform: scaleX(0);"/>
-            <rect x="290" y="189" width="64" height="2.4" rx="1.2" fill="#1a120b"/>
-            <rect id="cycle-kunefe" class="station-cycle-bar" x="290" y="189" width="64" height="2.4" rx="1.2" fill="#4ade80" style="transform: scaleX(0);"/>
-          </g>
+        <!-- Station: Brick Oven (Poğaça / Börek) -->
+        <g id="station-borek" transform="translate(216, 124)">
+          <path id="oven-arch" d="M-38 42 L-38 10 A38 38 0 0 1 38 10 L38 42 Z" fill="#522c17" stroke="#8c5228" stroke-width="2"/>
+          <path d="M-24 42 L-24 18 A24 22 0 0 1 24 18 L24 42 Z" fill="#1a0d06"/>
+          <ellipse id="oven-ember-glow" cx="0" cy="30" rx="22" ry="16" fill="url(#ovenFire)" opacity="0.35"/>
+          <rect x="-20" y="34" width="40" height="5" rx="2.5" fill="#d97706" opacity="0.8"/>
+          <!-- Oven steam -->
+          <path class="steam-path d2" d="M-6 2 Q-2 -6 -6 -12"/>
+          <path class="steam-path d3" d="M8 2 Q12 -6 8 -12"/>
         </g>
 
-        <!-- Layer 5: Sidewalk, Cobblestones & Warm Light Spill -->
-        <g id="layer-ground">
-          <rect x="0" y="214" width="390" height="5" fill="#253252"/>
-          <rect x="0" y="219" width="390" height="51" fill="#121c35"/>
-          <g stroke="#1d2b4d" stroke-width="0.9">
-            <line x1="0" y1="234" x2="390" y2="234"/>
-            <line x1="0" y1="252" x2="390" y2="252"/>
-            <line x1="65" y1="219" x2="55" y2="270"/>
-            <line x1="150" y1="219" x2="145" y2="270"/>
-            <line x1="240" y1="219" x2="245" y2="270"/>
-            <line x1="325" y1="219" x2="335" y2="270"/>
-          </g>
-          <!-- Warm amber light spill onto sidewalk -->
-          <ellipse cx="195" cy="230" rx="156" ry="22" fill="url(#grad-spill)"/>
-          <ellipse cx="70" cy="232" rx="44" ry="16" fill="url(#grad-spill)" opacity="0.7"/>
+        <!-- Station: Simit Showcase -->
+        <g id="station-simit" transform="translate(136, 144)">
+          <rect x="-24" y="-8" width="48" height="30" rx="3" fill="rgba(255,207,110,0.16)" stroke="#d97706" stroke-width="1.5"/>
+          <circle cx="-11" cy="7" r="7" fill="none" stroke="#fbbf24" stroke-width="3.6"/>
+          <circle cx="4" cy="4" r="7" fill="none" stroke="#f59e0b" stroke-width="3.6"/>
+          <circle cx="13" cy="13" r="6" fill="none" stroke="#fbbf24" stroke-width="3.2"/>
         </g>
 
-        <!-- Layer 6: Pooled Customers (8 nodes injected once by scene.js) -->
+        <!-- Station: Künefe Stand -->
+        <g id="station-kunefe" transform="translate(296, 148)">
+          <ellipse cx="0" cy="12" rx="22" ry="7" fill="#c28e2c" stroke="#ffcf6e" stroke-width="1.2"/>
+          <ellipse cx="0" cy="8" rx="18" ry="6" fill="#d97706"/>
+          <ellipse cx="0" cy="7" rx="10" ry="3.2" fill="#4ade80" opacity="0.82"/>
+          <path class="steam-path d2" d="M-4 -4 Q0 -11 -4 -18"/>
+        </g>
+
+        <!-- Equipment: Soğuk İçecek Dolabı -->
+        <g class="equip-soguk-dolap" transform="translate(334, 134)">
+          <rect x="-14" y="-26" width="28" height="58" rx="4" fill="#0f2b48" stroke="#7dd3fc" stroke-width="1.6"/>
+          <rect x="-10" y="-20" width="20" height="40" rx="2" fill="rgba(125,211,252,0.22)"/>
+          <rect x="-7" y="-12" width="5" height="10" rx="1" fill="#38bdf8"/>
+          <rect x="2" y="-12" width="5" height="10" rx="1" fill="#4ade80"/>
+          <rect x="-7" y="4" width="5" height="10" rx="1" fill="#fb7185"/>
+          <rect x="2" y="4" width="5" height="10" rx="1" fill="#fbbf24"/>
+        </g>
+
+        <!-- Equipment: Kahvaltı Standı -->
+        <g class="equip-kahvalti" transform="translate(256, 160)">
+          <ellipse cx="0" cy="4" rx="14" ry="5" fill="#fff7e6"/>
+          <circle cx="-5" cy="2" r="2.6" fill="#f59e0b"/>
+          <circle cx="4" cy="2" r="2.6" fill="#4ade80"/>
+          <circle cx="0" cy="4" r="2.4" fill="#ef4444"/>
+        </g>
+
+        <!-- Station: Copper Semaver / Çay Ocağı (Interactive Tap!) -->
+        <g id="station-cay" transform="translate(76, 136)">
+          <ellipse cx="0" cy="28" rx="24" ry="5" fill="rgba(0,0,0,0.38)"/>
+          <rect x="-16" y="4" width="32" height="24" rx="5" fill="url(#copperGrad)" stroke="#ffcf6e" stroke-width="1.1"/>
+          <path d="M-11 4 L-9 -12 L9 -12 L11 4 Z" fill="url(#copperGrad)"/>
+          <rect x="-12" y="-14" width="24" height="3.5" rx="1.5" fill="#ffcf6e"/>
+          <!-- Main teapot -->
+          <path d="M-9 -14 Q-10 -24 0 -24 Q10 -24 9 -14 Z" fill="#c2410c" stroke="#ffcf6e" stroke-width="1"/>
+          <!-- Double teapot upgrade -->
+          <path class="equip-cift-demlik" d="M10 -12 Q10 -20 18 -20 Q25 -20 24 -12 Z" fill="#b45309" stroke="#ffcf6e" stroke-width="1"/>
+          <!-- Spout & glowing tea glass -->
+          <path d="M16 14 L23 14 L23 20" fill="none" stroke="#ffcf6e" stroke-width="2" stroke-linecap="round"/>
+          <path d="M21 20 L27 20 L26 24 C26 26 27 27 27 29 C27 30.5 25.6 31.5 24 31.5 C22.4 31.5 21 30.5 21 29 C21 27 22 26 22 24 Z" fill="#e11d48" stroke="#fff7e6" stroke-width="0.9"/>
+          <!-- Steam -->
+          <path class="steam-path" d="M-3 -27 Q2 -34 -3 -41"/>
+          <path class="steam-path d2" d="M6 -25 Q11 -32 6 -39"/>
+        </g>
+
+        <!-- Main wooden counter -->
+        <rect x="20" y="166" width="350" height="26" rx="3" fill="#5c3317" stroke="#8c5228" stroke-width="1.8"/>
+        <rect x="20" y="166" width="350" height="6" rx="2" fill="#8c5228"/>
+
+        <!-- Equipment: POS Terminal -->
+        <g class="equip-pos" transform="translate(174, 158)">
+          <rect x="-8" y="-8" width="16" height="14" rx="2" fill="#1e293b" stroke="#6ee7b7" stroke-width="1"/>
+          <rect x="-5" y="-5" width="10" height="6" rx="1" fill="#34d399"/>
+        </g>
+
+        <!-- Cobblestone sidewalk -->
+        <rect x="0" y="192" width="390" height="40" fill="#111a30"/>
+        <line x1="0" y1="192" x2="390" y2="192" stroke="rgba(255,207,110,0.22)" stroke-width="1.5"/>
+        <g stroke="rgba(148,163,184,0.09)" stroke-width="1">
+          <line x1="0" y1="212" x2="390" y2="212"/>
+          <line x1="65" y1="192" x2="55" y2="232"/>
+          <line x1="135" y1="192" x2="130" y2="232"/>
+          <line x1="205" y1="192" x2="205" y2="232"/>
+          <line x1="275" y1="192" x2="280" y2="232"/>
+          <line x1="340" y1="192" x2="350" y2="232"/>
+        </g>
+
+        <!-- Live Customer Layer -->
         <g id="layer-customers"></g>
-
-        <!-- Foreground Tier 4 / decor_ocak: Iconic red-glass street simit cart on left curb -->
-        <g id="decor-simit-cart" class="decor-item" data-decor-flag="ocak" data-decor-tier-min="4" transform="translate(8, 224)">
-          <ellipse cx="18" cy="36" rx="22" ry="6" fill="#060b1a" opacity="0.55"/>
-          <rect x="4" y="6" width="26" height="20" rx="2" fill="#9f1239" stroke="#f5a623" stroke-width="1.2"/>
-          <rect x="7" y="9" width="20" height="12" rx="1" fill="url(#grad-glass)"/>
-          <circle cx="13" cy="17" r="3" fill="none" stroke="#f5a623" stroke-width="1.8"/>
-          <circle cx="21" cy="17" r="3" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
-          <circle cx="17" cy="13" r="3" fill="none" stroke="#f5a623" stroke-width="1.8"/>
-          <rect x="2" y="26" width="30" height="3" fill="#5c3317"/>
-          <circle cx="10" cy="32" r="5" fill="none" stroke="#f5a623" stroke-width="1.5"/>
-          <circle cx="24" cy="32" r="5" fill="none" stroke="#f5a623" stroke-width="1.5"/>
-          <line x1="30" y1="22" x2="36" y2="20" stroke="#f5a623" stroke-width="1.5"/>
-        </g>
-
-        <!-- Foreground Tier 3 / decor_masa: Sidewalk Wooden Table & Stools -->
-        <g id="decor-masa" class="decor-item" data-decor-flag="masa" data-decor-tier-min="3" transform="translate(332, 232)">
-          <!-- Low stools (tabure) -->
-          <rect x="-10" y="16" width="12" height="4" rx="1" fill="#8c5228"/>
-          <line x1="-8" y1="20" x2="-9" y2="29" stroke="#5c3317" stroke-width="2"/>
-          <line x1="0" y1="20" x2="1" y2="29" stroke="#5c3317" stroke-width="2"/>
-          <rect x="30" y="16" width="12" height="4" rx="1" fill="#8c5228"/>
-          <line x1="32" y1="20" x2="31" y2="29" stroke="#5c3317" stroke-width="2"/>
-          <line x1="40" y1="20" x2="41" y2="29" stroke="#5c3317" stroke-width="2"/>
-          <!-- Wooden table -->
-          <rect x="2" y="11" width="28" height="4.5" rx="1.5" fill="#a46131" stroke="#2c1b0e" stroke-width="0.8"/>
-          <line x1="7" y1="15.5" x2="6" y2="30" stroke="#5c3317" stroke-width="2.4"/>
-          <line x1="25" y1="15.5" x2="26" y2="30" stroke="#5c3317" stroke-width="2.4"/>
-          <!-- Tiny glowing ince belli glass on table -->
-          <path d="M13 4h5l-.6 2.8c-.2 1 .6 1.8.6 2.8 0 1-.8 1.5-2 1.5s-2-.5-2-1.5c0-1 .8-1.8.6-2.8L13 4z" fill="#e11d48" stroke="#fff7e6" stroke-width="0.6"/>
-        </g>
       </svg>
 
-      <!-- Layer 7: Interactive HTML Hotspots -->
-      <div class="scene-hotspots">
-        <button id="tap-semaver" class="tap-semaver" type="button" aria-label="Semaverden çay doldur ve sat"></button>
+      <!-- Power Outage Dark Overlay -->
+      <div id="power-outage-overlay" class="power-outage-overlay" hidden></div>
 
-        <div id="pour-hint" class="pour-hint" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0L12 2.7z"/>
-          </svg>
-          <span id="pour-hint-text">Dokun: Çay Doldur (+5₺)</span>
-        </div>
+      <!-- Clickable semaver manual brew area -->
+      <button id="tap-semaver" class="tap-semaver" type="button" aria-label="Çay doldur ve sat"></button>
 
-        <div id="combo-badge" class="combo-badge" hidden aria-hidden="true">Sıcak Dem ×1,05</div>
+      <!-- First-tap hint -->
+      <div id="pour-hint" class="pour-hint">Çay satmak için semavere dokun</div>
 
-        <button id="golden-simit" class="golden-simit" type="button" data-event-id="altin_simit" hidden aria-label="Sürpriz bonusu yakala!">
-          <span class="event-visual" aria-hidden="true">
-            <svg class="event-rays" viewBox="0 0 68 68" aria-hidden="true">
-              <g stroke="#ffcf6e" stroke-width="2" stroke-linecap="round" opacity="0.65">
-                <line x1="34" y1="2" x2="34" y2="10"/>
-                <line x1="34" y1="58" x2="34" y2="66"/>
-                <line x1="2" y1="34" x2="10" y2="34"/>
-                <line x1="58" y1="34" x2="66" y2="34"/>
-                <line x1="11" y1="11" x2="17" y2="17"/>
-                <line x1="51" y1="51" x2="57" y2="57"/>
-                <line x1="57" y1="11" x2="51" y2="17"/>
-                <line x1="17" y1="51" x2="11" y2="57"/>
-              </g>
-            </svg>
-            <svg class="event-ring" viewBox="0 0 60 60" aria-hidden="true">
-              <circle cx="30" cy="30" r="27" fill="rgba(14,23,48,0.68)" stroke="rgba(255,207,110,0.24)" stroke-width="3"/>
-              <circle id="event-ring-progress" cx="30" cy="30" r="27" fill="none" stroke="#ffcf6e" stroke-width="3" stroke-linecap="round" stroke-dasharray="169.65" stroke-dashoffset="0"/>
-            </svg>
-            <!-- Golden Simit Icon -->
-            <svg class="event-icon event-icon-simit" viewBox="0 0 40 40" aria-hidden="true">
-              <circle cx="20" cy="20" r="12" fill="none" stroke="#b45309" stroke-width="7.2"/>
-              <circle cx="20" cy="20" r="12" fill="none" stroke="#fbbf24" stroke-width="4.5"/>
-              <circle cx="20" cy="20" r="12" fill="none" stroke="#fde68a" stroke-width="1.6"/>
-              <circle cx="14" cy="10" r="1.2" fill="#fff7e6"/>
-              <circle cx="26" cy="10" r="1.2" fill="#fff7e6"/>
-              <circle cx="31" cy="21" r="1.2" fill="#fff7e6"/>
-              <circle cx="20" cy="32" r="1.2" fill="#fff7e6"/>
-              <circle cx="9" cy="20" r="1.2" fill="#fff7e6"/>
-            </svg>
-            <!-- Komşu İkramı Tea Tray Icon -->
-            <svg class="event-icon event-icon-tray" viewBox="0 0 40 40" aria-hidden="true">
-              <ellipse cx="20" cy="27" rx="15" ry="5" fill="#f5a623" stroke="#ffcf6e" stroke-width="1.2"/>
-              <path d="M12 14h6l-.8 4c-.2 1.2.6 2.4.6 3.6 0 1.4-1 2.6-2.8 2.6s-2.8-1.2-2.8-2.6c0-1.2.8-2.4.6-3.6L12 14z" fill="#e11d48" stroke="#fff7e6" stroke-width="1"/>
-              <path d="M22 14h6l-.8 4c-.2 1.2.6 2.4.6 3.6 0 1.4-1 2.6-2.8 2.6s-2.8-1.2-2.8-2.6c0-1.2.8-2.4.6-3.6L22 14z" fill="#e11d48" stroke="#fff7e6" stroke-width="1"/>
-            </svg>
-          </span>
-        </button>
-      </div>
+      <!-- Active Event Banner -->
+      <button id="event-banner" class="event-banner" type="button" hidden>
+        <span id="event-banner-text"></span>
+        <span id="event-banner-bar" class="event-banner-bar"></span>
+      </button>
 
-      <!-- Layer 8: Pooled Effects (floaters, particles, ripples) -->
+      <!-- Phase indicator pill -->
+      <div id="phase-pill" class="phase-pill">Akşam Yoğunluğu</div>
+
+      <!-- STRICT max-4 non-overlapping floating text layer -->
       <div id="scene-fx-layer" class="scene-fx-layer" aria-hidden="true"></div>
-
-      <!-- Layer 9: Floating Event Countdown Pill -->
-      <div class="scene-overlays" aria-hidden="true">
-        <div id="event-banner" class="event-banner" hidden>
-          <span id="event-banner-text" class="event-banner-text">Gece Vardiyası • 30 sn</span>
-          <span id="event-banner-bar" class="event-banner-bar"></span>
-        </div>
-      </div>
     </section>
 
-    <!-- Scrollable Drawer Panels -->
-    <main id="panel-scroll" class="tab-panel">
-      <section id="panel-stations" class="tab-pane" role="tabpanel" aria-labelledby="tab-stations">
-        <div class="bulk-bar">
-          <span class="bulk-label">Alım Miktarı</span>
-          <div class="bulk-group" role="group" aria-label="Toplu alım seçimi">
-            <button id="bulk-1" class="bulk-btn is-active" type="button" data-mode="1" aria-pressed="true">1x</button>
-            <button id="bulk-10" class="bulk-btn" type="button" data-mode="10" aria-pressed="false">10x</button>
-            <button id="bulk-max" class="bulk-btn" type="button" data-mode="max" aria-pressed="false">MAX</button>
-          </div>
-        </div>
-        <div id="stations-list" class="card-stack"></div>
-        <div class="section-divider">Çalışanlar &amp; Otomatik Hız</div>
-        <div id="staff-list" class="card-stack"></div>
-      </section>
-
-      <section id="panel-upgrades" class="tab-pane" role="tabpanel" aria-labelledby="tab-upgrades" hidden>
-        <div id="upgrades-container"></div>
-      </section>
-
-      <section id="panel-quests" class="tab-pane" role="tabpanel" aria-labelledby="tab-quests" hidden>
-        <div id="quests-container"></div>
-      </section>
-
-      <section id="panel-branches" class="tab-pane" role="tabpanel" aria-labelledby="tab-branches" hidden>
-        <div id="branches-container"></div>
-      </section>
+    <!-- Scrollable 4-Tab Management Drawer -->
+    <main id="tab-panel" class="tab-panel" aria-live="polite">
+      <div id="pane-stations" class="tab-pane"></div>
+      <div id="pane-stock" class="tab-pane" hidden></div>
+      <div id="pane-staff" class="tab-pane" hidden></div>
+      <div id="pane-shop" class="tab-pane" hidden></div>
     </main>
 
-    <!-- Bottom 4-Tab Navigation -->
-    <nav id="bottom-nav" class="bottom-nav" role="tablist" aria-label="Menü sekmeleri">
-      <button id="tab-stations" class="nav-tab" type="button" role="tab" aria-selected="true" aria-controls="panel-stations" data-tab="stations">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 10h18l-1.5-5h-15L3 10z"/>
-          <path d="M5 10v10h14V10"/>
-          <path d="M9 20v-6h6v6"/>
+    <!-- Bottom Thumb-Friendly 4-Tab Navigation -->
+    <nav class="bottom-nav" aria-label="Ana menü">
+      <button class="nav-btn is-active" data-tab="stations" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 9l2-5h14l2 5"/><path d="M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><path d="M9 20v-6h6v6"/>
         </svg>
-        <span class="nav-tab-label">Tezgâhlar</span>
-        <span id="badge-stations" class="tab-badge-dot" hidden aria-hidden="true"></span>
+        <span>Tezgâh</span>
+        <span id="badge-stations" class="nav-badge" hidden>0</span>
       </button>
 
-      <button id="tab-upgrades" class="nav-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-upgrades" data-tab="upgrades">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"/>
-          <path d="m8 12 4-4 4 4"/>
-          <path d="m8 16 4-4 4 4"/>
+      <button class="nav-btn" data-tab="stock" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/>
         </svg>
-        <span class="nav-tab-label">Yükseltmeler</span>
-        <span id="badge-upgrades" class="tab-badge-dot" hidden aria-hidden="true"></span>
+        <span>Stok</span>
+        <span id="badge-stock" class="nav-badge" hidden>0</span>
       </button>
 
-      <button id="tab-quests" class="nav-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-quests" data-tab="quests">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="5" y="4" width="14" height="17" rx="2"/>
-          <path d="M9 4V2.5h6V4"/>
-          <path d="m9 11 2 2 4-4"/>
-          <line x1="9" y1="16" x2="15" y2="16"/>
+      <button class="nav-btn" data-tab="staff" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0-3-3.85"/>
         </svg>
-        <span class="nav-tab-label">Görevler</span>
-        <span id="badge-quests" class="tab-badge-count" hidden aria-hidden="true">0</span>
+        <span>Ekip</span>
+        <span id="badge-staff" class="nav-badge" hidden>0</span>
       </button>
 
-      <button id="tab-branches" class="nav-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-branches" data-tab="branches">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 21h18"/>
-          <path d="M5 21V8l5-3v16"/>
-          <path d="M10 21v-9h9v9"/>
-          <line x1="13" y1="15" x2="16" y2="15"/>
-          <line x1="13" y1="18" x2="16" y2="18"/>
+      <button class="nav-btn" data-tab="shop" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 15 9 22 9.5 16.5 14 18.2 21 12 17.2 5.8 21 7.5 14 2 9.5 9 9 12 2"/>
         </svg>
-        <span class="nav-tab-label">Şubeler</span>
-        <span id="badge-branches" class="tab-badge-dot is-gold" hidden aria-hidden="true"></span>
+        <span>Dükkân</span>
+        <span id="badge-shop" class="nav-badge" hidden>0</span>
       </button>
     </nav>
   </div>
 
-  <!-- Offline Earnings Modal -->
-  <div id="modal-offline" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="offline-title" hidden>
+  <!-- Day End Summary / Debt Warning / Bankruptcy Modal -->
+  <div id="modal-day" class="modal-backdrop" hidden role="dialog" aria-modal="true">
     <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="offline-title" class="modal-title">Hoş Geldin!</h2>
+      <div id="day-modal-title" class="modal-title">Gün Sonu Raporu</div>
+      <div id="day-modal-body" class="modal-body"></div>
+      <div class="modal-actions">
+        <button id="btn-day-continue" class="btn-action" type="button">Yeni Geceye Başla (20:00)</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Zabıta / Hijyen Denetimi Modal -->
+  <div id="modal-zabita" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-title">Zabıta / Hijyen Denetimi</div>
       <div class="modal-body">
-        <div class="offline-hero">
-          <div id="offline-message" class="offline-sub">Sen yokken dükkân sıcak kaldı ve kazandı!</div>
-          <div id="offline-amount" class="offline-amount">0₺</div>
-          <div id="offline-duration" class="offline-sub">0 sn uzaktaydın</div>
-        </div>
-        <p id="offline-cap-note" class="about-note">Çevrimdışı kazanç en fazla 8 saat (%75 verim) hesaplanır.</p>
+        <p>Belediye ekipleri tezgâh ve fırın temizliğini kontrol etmek için geldi. Ne yapacaksın?</p>
       </div>
       <div class="modal-actions">
-        <button id="btn-claim-offline" class="btn-primary" type="button">Parayı Al</button>
+        <button id="btn-zabita-clean" class="btn-action" type="button">Hızlı Temizlik &amp; İkram (-90₺ · +0,25★)</button>
+        <button id="btn-zabita-risk" class="btn-action secondary" type="button">Mevcut Haliyle Göster (4,0★+ güvenli)</button>
       </div>
     </div>
   </div>
 
-  <!-- Settings Modal -->
-  <div id="modal-settings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <!-- Settings & Pause Modal -->
+  <div id="modal-settings" class="modal-backdrop" hidden role="dialog" aria-modal="true">
     <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="settings-title" class="modal-title">Ayarlar</h2>
-        <button id="btn-settings-close" class="modal-close" type="button" aria-label="Ayarları kapat">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
+      <div class="modal-title">Ayarlar &amp; Duraklat</div>
       <div class="modal-body">
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Ses Efektleri</div>
-            <div id="settings-sound-desc" class="setting-hint">Çay bardağı, para ve olay sesleri</div>
-          </div>
-          <button id="btn-settings-sound" class="btn-secondary" type="button" aria-pressed="true">Açık</button>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Kayıt Durumu</div>
-            <div id="settings-last-saved" class="setting-hint">Henüz kaydedilmedi</div>
-          </div>
-          <button id="btn-save-now" class="btn-secondary" type="button">Şimdi Kaydet</button>
-        </div>
-
-        <div>
-          <div class="section-divider" style="margin-top:2px;">İstatistikler</div>
-          <div id="settings-stats" class="stats-grid"></div>
-        </div>
-
-        <p class="about-note">Gece Açık Mahalle Fırını &amp; Çay Ocağı — Tamamen çevrimdışı, sıfır harici dosya.</p>
-
-        <div class="danger-zone">
-          <button id="btn-reset-init" class="btn-danger" type="button">Oyunu Sıfırla</button>
-          <div id="reset-confirm-box" class="reset-confirm-box" hidden>
-            <p>Tüm ilerleme, para ve şubeler silinecek. Emin misin?</p>
-            <div class="modal-actions-row">
-              <button id="btn-reset-confirm" class="btn-danger" type="button">Evet, Sıfırla</button>
-              <button id="btn-reset-cancel" class="btn-secondary" type="button">Vazgeç</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Prestige Confirmation Modal -->
-  <div id="modal-prestige" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="prestige-title" hidden>
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="prestige-title" class="modal-title">Yeni Şube Aç</h2>
-        <button id="btn-prestige-close" class="modal-close" type="button" aria-label="Pencereyi kapat">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="prestige-route">
-          <div id="prestige-route" class="prestige-route-names">Ümraniye → Kadıköy</div>
-          <div id="prestige-mult-change" class="prestige-route-mult">Kalıcı Şube Çarpanı: ×1 → ×2,5</div>
-        </div>
-        <div class="prestige-compare">
-          <div class="prestige-box">
-            <strong>Sıfırlanacaklar</strong>
-            <span id="prestige-reset-list">Nakit para, tezgâh seviyeleri, çalışanlar ve yükseltmeler.</span>
-          </div>
-          <div class="prestige-box">
-            <strong>Korunacaklar</strong>
-            <span id="prestige-keep-list">Kalıcı Şube Çarpanı, şube rozetleri, istatistikler ve ayarlar.</span>
-          </div>
-        </div>
+        <p id="settings-status">Oyun çalışıyor. İlerleme otomatik kaydedilir (v2).</p>
+        <button id="btn-toggle-pause" class="btn-action secondary" type="button">Oyunu Duraklat</button>
+        <button id="btn-reset-arm" class="btn-action danger" type="button">Oyunu Sıfırla</button>
+        <button id="btn-reset-confirm" class="btn-action danger" type="button" hidden>Emin misin? Tüm Kayıt Silinecek!</button>
       </div>
       <div class="modal-actions">
-        <button id="btn-prestige-confirm" class="btn-primary" type="button">Yeni Şubeye Taşın!</button>
-        <button id="btn-prestige-cancel" class="btn-secondary" type="button">Vazgeç</button>
+        <button id="btn-settings-close" class="btn-action" type="button">Devam Et</button>
       </div>
     </div>
   </div>
 
-  <!-- Toast & Live Region -->
   <div id="toast-region" class="toast-region" aria-hidden="true"></div>
-  <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- Strict One-Way Classic Defer Script Order -->
-  <script defer src="js/config.js"></script>
-  <script defer src="js/format.js"></script>
-  <script defer src="js/economy.js"></script>
-  <script defer src="js/state.js"></script>
-  <script defer src="js/storage.js"></script>
-  <script defer src="js/events.js"></script>
-  <script defer src="js/quests.js"></script>
-  <script defer src="js/audio.js"></script>
-  <script defer src="js/scene.js"></script>
-  <script defer src="js/ui.js"></script>
-  <script defer src="js/main.js"></script>
+  <!-- Classic defer script order with v2.0.0 cache busting -->
+  <script defer src="js/config.js?v=2.0.0"></script>
+  <script defer src="js/format.js?v=2.0.0"></script>
+  <script defer src="js/economy.js?v=2.0.0"></script>
+  <script defer src="js/state.js?v=2.0.0"></script>
+  <script defer src="js/storage.js?v=2.0.0"></script>
+  <script defer src="js/events.js?v=2.0.0"></script>
+  <script defer src="js/audio.js?v=2.0.0"></script>
+  <script defer src="js/scene.js?v=2.0.0"></script>
+  <script defer src="js/ui.js?v=2.0.0"></script>
+  <script defer src="js/main.js?v=2.0.0"></script>
 </body>
 </html>

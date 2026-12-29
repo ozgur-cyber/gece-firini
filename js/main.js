@@ -8,571 +8,569 @@
   const stateMod = Firin.state;
   const storage = Firin.storage;
   const eventsMod = Firin.events;
-  const quests = Firin.quests;
   const audio = Firin.audio;
   const scene = Firin.scene;
   const ui = Firin.ui;
-
-  const PROD_IDS = config.PRODUCTION_STATION_IDS;
-  const AUTOSAVE_MS = config.CONSTANTS.AUTOSAVE_INTERVAL_MS || 5000;
 
   let state = null;
   let eventCtrl = null;
   let rafId = null;
   let lastFrameMs = 0;
-  let autosaveAccMs = 0;
-  let lastDailyCheckMs = 0;
-  let lastSceneSyncMs = 0;
-  let started = false;
+  let renderAccMs = 0;
+  let saveAccMs = 0;
+  let wholesaleAccSec = 0;
+  let cayciTapAccSec = 0;
+  let modalPaused = false;
+  let lastPhaseId = 'aksam';
 
-  const realCycleAcc = Object.create(null);
-  const visualCycleAcc = Object.create(null);
+  const prodAcc = Object.create(null);
 
-  function resetCycleAccumulators() {
-    for (let i = 0; i < PROD_IDS.length; i++) {
-      const id = PROD_IDS[i];
-      realCycleAcc[id] = 0;
-      visualCycleAcc[id] = 0;
-    }
-  }
-
-  function formatMultNum(val) {
-    if (!Number.isFinite(val) || val <= 0) return '1';
-    const rounded = Math.round(val * 100) / 100;
-    return Number.isInteger(rounded)
-      ? String(rounded)
-      : String(Number(rounded.toFixed(2))).replace('.', ',');
-  }
-
-  function buildSnapshot() {
-    const activeEv = eventCtrl ? eventCtrl.getActiveState() : { sprite: null, buff: null };
-    const stats = economy.getDerivedStats(state, activeEv.buff);
-    const decor = economy.getDecorFlags(state);
-    const questViews = quests.getQuestViews(state, stats);
-    const prestige = stateMod.canPrestige(state);
-    return {
-      state,
-      stats,
-      decor,
-      activeEv,
-      questViews,
-      prestige,
-    };
-  }
-
-  function syncSceneFromSnapshot(snap) {
-    const branchCfg = config.getBranchConfig(snap.state.branchIndex || 0);
-    scene.syncState({
-      branchIndex: snap.state.branchIndex || 0,
-      branchName: branchCfg.signName || branchCfg.name,
-      decor: snap.decor,
-      levels: snap.state.levels,
-      activeBuff: snap.activeEv.buff,
-      eventSprite: snap.activeEv.sprite,
-      customerSpeedFactor: snap.stats.customerSpeedFactor,
-      comboCount: snap.state.comboCount || 0,
-      tapValue: snap.stats.tapValue,
-      autoIPS: snap.stats.effectiveAutoIPS,
+  function resetAccumulators() {
+    config.STATIONS.forEach((s) => {
+      prodAcc[s.id] = 0;
     });
+    cayciTapAccSec = 0;
+    wholesaleAccSec = 0;
   }
 
-  function refreshAll() {
-    const snap = buildSnapshot();
-    syncSceneFromSnapshot(snap);
-    ui.renderAll(snap);
-    lastSceneSyncMs = performance.now ? performance.now() : Date.now();
-    return snap;
+  function refresh(force) {
+    const activeEv = eventCtrl.getActive();
+    const stats = economy.getDerivedStats(state, activeEv);
+
+    let maxOvenHeat = 25;
+    config.STATIONS.forEach((s) => {
+      if (s.hasHeat && (state.levels[s.id] || 0) > 0) {
+        maxOvenHeat = Math.max(maxOvenHeat, state.heat[s.id] || 0);
+      }
+    });
+
+    scene.syncState({
+      branchSign: stats.branch.signName,
+      skyTop: stats.branch.skyTop,
+      skyHorizon: stats.branch.skyHorizon,
+      upgrades: state.upgrades,
+      levels: state.levels,
+      maxOvenHeat,
+      powerOutage: stats.powerOutage,
+      activeEvent: activeEv,
+    });
+
+    if (force) ui.forceRebuild();
+    ui.render(state, stats);
   }
 
-  function saveNowSilently() {
-    quests.ensureDailyDate(state);
-    return storage.saveGame(state);
+  function chooseCustomerOrder(stats) {
+    const open = config.STATIONS.filter((s) => (state.levels[s.id] || 0) > 0);
+    if (!open.length) return 'cay';
+    const weights = open.map((s) => {
+      const st = stats.stations[s.id];
+      const favored = stats.phase.favored.indexOf(s.id) >= 0 ? 1.35 : 0.9;
+      return Math.max(0.2, st.demandFactor * favored);
+    });
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let r = Math.random() * sum;
+    for (let i = 0; i < open.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return open[i].id;
+    }
+    return open[0].id;
   }
 
-  /* ================= Action Handlers ================= */
+  function completeSale(stationId, stats, opts) {
+    const st = stats.stations[stationId];
+    if (!st) return false;
+    if (st.blockedByPower) return false;
+    if (!economy.consumeRecipeStock(state, stationId)) return false;
 
-  function handleSemaverTap(e) {
+    const cust = scene.findWaitingCustomerFor(stationId);
+    const isVip = Boolean(cust && cust.isVip);
+    let saleAmt = st.salePrice;
+    let tip = 0;
+    if (isVip) {
+      tip = Math.round(saleAmt * 0.45);
+    } else if (Math.random() < stats.tipChance) {
+      tip = Math.round(saleAmt * (0.15 + Math.random() * 0.15));
+    }
+
+    stateMod.addRevenue(state, saleAmt + tip, tip > 0);
+    state.today.sales += 1;
+    state.stats.totalSales += 1;
+
+    // Fiyat memnuniyeti etkisi
+    stateMod.adjustReputation(state, st.repDelta * 0.45);
+
+    if (cust) {
+      scene.markCustomerServed(cust);
+      state.today.happyServed += 1;
+      stateMod.adjustReputation(state, isVip ? 0.08 : 0.025);
+    }
+
+    // Büyük Sipariş kontrolü
+    const ordRes = eventCtrl.recordSale(stationId);
+    if (ordRes && ordRes.completed) {
+      stateMod.addRevenue(state, ordRes.reward, false);
+      state.today.eventBonus += ordRes.reward;
+      stateMod.adjustReputation(state, 0.25);
+      ui.showToast(`Büyük Sipariş tamam! +${format.formatMoney(ordRes.reward)}`);
+      audio.playEvent();
+    }
+
+    const total = saleAmt + tip;
+    if (!(opts && opts.silentFloater)) {
+      scene.showFloater(
+        `+${total}₺`,
+        tip > 0 ? 'tip' : 'sale'
+      );
+    }
+    return true;
+  }
+
+  /* ================= Actions ================= */
+
+  function handleSemaverTap() {
+    if (state.paused || modalPaused) return;
     audio.unlock();
-    const activeEv = eventCtrl.getActiveState();
-    const res = stateMod.applyManualTap(state, activeEv.buff);
-
-    scene.spawnTapFloater(
-      res.tapValue,
-      res.comboCount,
-      e && Number.isFinite(e.clientX) ? e.clientX : undefined,
-      e && Number.isFinite(e.clientY) ? e.clientY : undefined
-    );
+    const stats = economy.getDerivedStats(state, eventCtrl.getActive());
+    if (!economy.hasRecipeStock(state, 'cay')) {
+      audio.playBlocked();
+      scene.showFloater('Çay stoku bitti!', 'warn', 0);
+      ui.showToast('Çay & Şeker stoku bitti! Stok sekmesinden sipariş ver.', true);
+      return;
+    }
+    completeSale('cay', stats);
     audio.playTeaPour();
-    if (res.comboCount % 5 === 0) {
-      audio.playCoinSale(false);
-    }
-
-    refreshAll();
-  }
-
-  function handleEventTap() {
-    audio.unlock();
-    const baseStats = economy.getDerivedStats(state, null);
-    const res = eventCtrl.catchActiveSprite(state, baseStats);
-    if (!res || !res.ok) return;
-
-    audio.playGoldenBonus();
-    if (res.reward > 0) {
-      const rewardStr = format.formatMoney(res.reward, { compact: true });
-      scene.spawnEventBurst('+' + rewardStr, true);
-      ui.showToast(res.title + ': +' + format.formatMoney(res.reward));
-      ui.announce(res.title + ' yakalandı, ' + format.formatMoney(res.reward) + ' kazanıldı');
-    } else if (res.buffActivated) {
-      scene.spawnEventBurst(res.buffActivated.shortTitle + '!', false);
-      ui.showToast(res.buffActivated.title + ' başladı!');
-      ui.announce(res.buffActivated.title + ' başladı');
-    }
-
-    saveNowSilently();
-    refreshAll();
-  }
-
-  function handleBuyMode(mode) {
-    audio.unlock();
-    if (config.CONSTANTS.BUY_MODES.indexOf(mode) < 0) return;
-    if (state.settings.buyMode === mode) return;
-    state.settings.buyMode = mode;
-    audio.playUiTap();
-    saveNowSilently();
-    refreshAll();
+    refresh(false);
   }
 
   function handleBuyStation(stationId) {
     audio.unlock();
-    const prevLevel = (state.levels && state.levels[stationId]) || 0;
-    const res = stateMod.buyStation(state, stationId, state.settings.buyMode);
+    const res = stateMod.buyOrUpgradeStation(state, stationId);
     if (!res.ok) {
       audio.playBlocked();
       return;
     }
+    audio.playPurchase();
+    const name = config.STATION_MAP[stationId].name;
+    ui.showToast(res.unlocked ? `${name} açıldı!` : `${name} Sv. ${res.level}!`);
+    storage.saveGame(state);
+    refresh(true);
+  }
 
-    const stationCfg = config.STATION_MAP[stationId];
-    const stationName = stationCfg ? stationCfg.name : stationId;
+  function handleSetPrice(stationId, price) {
+    stateMod.setStationPrice(state, stationId, price);
+    storage.saveGame(state);
+  }
 
-    if (res.milestonesHit && res.milestonesHit.length > 0) {
-      audio.playMilestone();
-      const lastHit = res.milestonesHit[res.milestonesHit.length - 1];
-      if (stationId !== 'staff') {
-        scene.triggerMilestoneFlash(stationId);
-      }
-      ui.flashStationCard(stationId);
-      if (lastHit.roleTitle) {
-        const msg = 'Terfi! ' + lastHit.roleTitle + ' açıldı!';
-        ui.showToast(msg);
-        ui.announce(msg);
-      } else {
-        const msg =
-          stationName +
-          ' Sv. ' +
-          lastHit.threshold +
-          ' — ' +
-          (stationId === 'staff' ? 'Hız ' : 'Gelir ') +
-          '×' +
-          formatMultNum(lastHit.mult) +
-          '!';
-        ui.showToast(msg);
-        ui.announce(msg);
-      }
-    } else {
-      audio.playPurchase();
-      if (prevLevel === 0 && stationId !== 'staff') {
-        scene.triggerMilestoneFlash(stationId);
-        ui.showToast(stationName + ' açıldı!');
-        ui.announce(stationName + ' açıldı');
-      }
+  function handleCoolStation(stationId) {
+    audio.unlock();
+    if (stateMod.coolStation(state, stationId, 28)) {
+      audio.playCoolDown();
+      scene.showFloater('Soğutuldu', 'tip', 1);
+      refresh(false);
     }
+  }
 
-    saveNowSilently();
-    refreshAll();
+  function handleBuyStock(matId, qty) {
+    audio.unlock();
+    const res = stateMod.buyStock(state, matId, qty);
+    if (!res.ok) {
+      audio.playBlocked();
+      return;
+    }
+    audio.playPurchase();
+    ui.showToast(`${config.MATERIAL_MAP[matId].shortName} +${res.qty} alındı (-${format.formatMoney(res.cost)})`);
+    storage.saveGame(state);
+    refresh(false);
+  }
+
+  function handleHireStaff(staffId) {
+    audio.unlock();
+    const res = stateMod.hireStaff(state, staffId);
+    if (!res.ok) {
+      audio.playBlocked();
+      return;
+    }
+    audio.playPurchase();
+    ui.showToast(`${config.STAFF_MAP[staffId].name} işe alındı!`);
+    storage.saveGame(state);
+    refresh(true);
+  }
+
+  function handleToggleRest(staffId) {
+    audio.unlock();
+    stateMod.toggleStaffRest(state, staffId);
+    audio.playUiTap();
+    storage.saveGame(state);
+    refresh(true);
   }
 
   function handleBuyUpgrade(upgradeId) {
     audio.unlock();
     const res = stateMod.buyUpgrade(state, upgradeId);
-    if (!res.ok || !res.upgrade) {
+    if (!res.ok) {
       audio.playBlocked();
       return;
     }
-
     audio.playPurchase();
-    const hasDecor = Boolean(res.upgrade.effect && res.upgrade.effect.decorKey);
-    if (hasDecor) {
-      scene.spawnEventBurst('Yeni Dekor!', false);
-      ui.showToast(res.upgrade.name + ' açıldı!');
-      ui.announce(res.upgrade.name + ' dekoru açıldı');
-    } else {
-      ui.showToast(res.upgrade.name + ' alındı!');
-      ui.announce(res.upgrade.name + ' satın alındı');
-    }
-
-    saveNowSilently();
-    refreshAll();
+    ui.showToast(`${res.cfg.name} kuruldu!`);
+    storage.saveGame(state);
+    refresh(true);
   }
 
   function handleClaimQuest(questId) {
     audio.unlock();
-    const baseStats = economy.getDerivedStats(state, null);
-    const res = quests.claimQuest(state, questId, baseStats);
-    if (!res.ok) {
-      audio.playBlocked();
-      return;
-    }
-
-    audio.playQuestClaim();
-    const msg = 'Görev ödülü alındı: +' + format.formatMoney(res.reward, { compact: true });
-    ui.showToast(msg);
-    ui.announce(msg);
-
-    saveNowSilently();
-    refreshAll();
+    const res = stateMod.claimQuest(state, questId);
+    if (!res.ok) return;
+    audio.playEvent();
+    ui.showToast(`Ödül alındı: +${format.formatMoney(res.reward)}`);
+    storage.saveGame(state);
+    refresh(true);
   }
 
-  function handleOpenPrestige() {
-    audio.unlock();
-    const check = stateMod.canPrestige(state);
-    if (!check.ready) {
-      audio.playBlocked();
-      return;
-    }
-    const prevBranch = config.getBranchConfig(state.branchIndex || 0);
-    audio.playUiTap();
-    ui.showPrestigeModal({
-      prevBranch,
-      nextBranch: check.nextBranch,
-    });
-  }
-
-  function handleConfirmPrestige() {
+  function handlePrestige() {
     audio.unlock();
     const res = stateMod.executePrestige(state);
-    if (!res.ok) {
-      audio.playBlocked();
-      ui.hidePrestigeModal();
-      return;
-    }
-
+    if (!res.ok) return;
+    state = res.state;
     eventCtrl.clear();
-    resetCycleAccumulators();
-    scene.resetVisuals();
-    audio.playPrestige();
-    ui.hidePrestigeModal();
+    scene.resetCustomers();
+    resetAccumulators();
+    audio.playDayEnd();
     ui.setActiveTab('stations');
+    ui.showToast(`Yeni Şube: ${res.nextBranch.name}!`);
+    storage.saveGame(state);
+    refresh(true);
+  }
 
-    const msg = 'Yeni Şube Açıldı: ' + res.nextBranch.name + '!';
-    ui.showToast(msg);
-    ui.announce(msg);
+  function handleEventClick() {
+    const ev = eventCtrl.getActive();
+    if (!ev || ev.id !== 'zabita') return;
+    modalPaused = true;
+    ui.showZabitaModal();
+  }
 
-    saveNowSilently();
-    refreshAll();
+  function handleZabitaChoice(choice) {
+    audio.unlock();
+    const res = eventCtrl.resolveZabita(state, choice);
+    ui.hideZabitaModal();
+    modalPaused = false;
+    if (res) {
+      ui.showToast(res.msg, !res.ok);
+      if (res.ok) audio.playEvent();
+      else audio.playAngryLeave();
+    }
+    storage.saveGame(state);
+    refresh(false);
+  }
+
+  function handleDayContinue() {
+    audio.unlock();
+    if (state.dayReport && state.dayReport.status === 'bankrupt') {
+      stateMod.restartCurrentDay(state);
+      ui.showToast(`Gün ${state.day} yeniden başlatıldı`);
+    } else {
+      stateMod.startNextDay(state);
+      ui.showToast(`Gün ${state.day} başladı (20:00)`);
+    }
+    eventCtrl.clear();
+    scene.resetCustomers();
+    resetAccumulators();
+    ui.hideDayReportModal();
+    modalPaused = false;
+    storage.saveGame(state);
+    refresh(true);
   }
 
   function handleToggleMute() {
     audio.unlock();
-    const nextMuted = !state.settings.soundMuted;
-    state.settings.soundMuted = nextMuted;
-    audio.setMuted(nextMuted);
-    if (!nextMuted) {
-      audio.playUiTap();
-    }
-    saveNowSilently();
-    ui.renderAll(buildSnapshot());
+    state.settings.soundMuted = !state.settings.soundMuted;
+    audio.setMuted(state.settings.soundMuted);
+    if (!state.settings.soundMuted) audio.playUiTap();
+    storage.saveGame(state);
+    refresh(false);
   }
 
   function handleOpenSettings() {
     audio.unlock();
     audio.playUiTap();
-    ui.showSettingsModal({
-      state,
-      lastSavedAt: storage.getLastSavedAt(),
-    });
+    ui.showSettingsModal(state.paused);
   }
 
-  function handleSaveNow() {
-    audio.unlock();
-    const ok = saveNowSilently();
-    if (ok) {
-      audio.playUiTap();
-      ui.updateSettingsSavedAt(storage.getLastSavedAt());
-      ui.showToast('Oyun kaydedildi');
-      ui.announce('Oyun kaydedildi');
-    } else {
-      audio.playBlocked();
-      ui.showToast('Kayıt yapılamadı');
-    }
+  function handleTogglePause() {
+    state.paused = !state.paused;
+    audio.playUiTap();
+    ui.showSettingsModal(state.paused);
+    refresh(false);
   }
 
-  function handleConfirmReset() {
+  function handleReset() {
     audio.unlock();
     storage.setResetting(true);
     try {
-      const preservedMuted = Boolean(state.settings && state.settings.soundMuted);
-      eventCtrl.clear();
-      scene.resetVisuals();
+      const keepMuted = Boolean(state.settings.soundMuted);
       storage.clearGame();
-      state = stateMod.createInitialState(Date.now(), {
-        soundMuted: preservedMuted,
-        buyMode: '1',
-      });
-      resetCycleAccumulators();
-      autosaveAccMs = 0;
-      audio.setMuted(preservedMuted);
+      state = stateMod.createInitialState(Date.now(), { soundMuted: keepMuted });
+      eventCtrl.clear();
+      scene.resetCustomers();
+      resetAccumulators();
+      modalPaused = false;
     } finally {
       storage.setResetting(false);
     }
-
     storage.saveGame(state);
     ui.hideSettingsModal();
+    ui.hideDayReportModal();
+    ui.hideZabitaModal();
     ui.setActiveTab('stations');
-    refreshAll();
-    ui.showToast('Oyun sıfırlandı');
-    ui.announce('Oyun sıfırlandı');
+    refresh(true);
+    ui.showToast('Oyun sıfırdan başlatıldı');
   }
 
-  function handleClaimOffline() {
-    audio.unlock();
-    const res = stateMod.claimOffline(state);
-    ui.hideOfflineModal();
-    if (res.ok && res.amount > 0) {
-      audio.playQuestClaim();
-      scene.spawnEventBurst('+' + format.formatMoney(res.amount, { compact: true }), true);
-      const msg = 'Çevrimdışı kazanç alındı: +' + format.formatMoney(res.amount);
-      ui.showToast(msg);
-      ui.announce(msg);
-      saveNowSilently();
+  /* ================= Simulation Step ================= */
+
+  function stepSimulation(dt) {
+    if (state.paused || modalPaused) return;
+
+    // 1. Oyun saati (180 sn = 20:00 -> 06:00)
+    state.dayTimeSec = Math.min(config.DAY_DURATION_SEC, state.dayTimeSec + dt);
+    const phase = config.getNightPhase(state.dayTimeSec);
+    if (phase.id !== lastPhaseId) {
+      lastPhaseId = phase.id;
+      economy.rollWholesalePrices(state, phase.wholesaleMult);
+      ui.showToast(`${phase.shortLabel}!`);
     }
-    refreshAll();
-  }
 
-  function handleTabChange() {
-    audio.unlock();
-    audio.playUiTap();
-  }
+    // 2. Toptancı fiyatları periyodik dalgalanma (her 35 sn)
+    wholesaleAccSec += dt;
+    if (wholesaleAccSec >= 35) {
+      wholesaleAccSec = 0;
+      economy.rollWholesalePrices(state, phase.wholesaleMult);
+    }
 
-  function handleUpgradeFilter() {
-    audio.unlock();
-    audio.playUiTap();
-  }
+    // 3. Rastgele olaylar
+    const evRes = eventCtrl.tick(dt, state);
+    if (evRes.spawned) {
+      audio.playEvent();
+      if (evRes.spawned.id === 'zabita') {
+        modalPaused = true;
+        ui.showZabitaModal();
+      } else {
+        ui.showToast(evRes.spawned.title, evRes.spawned.kind === 'hazard');
+      }
+    }
 
-  /* ================= Main Loop ================= */
+    const activeEv = eventCtrl.getActive();
+    const stats = economy.getDerivedStats(state, activeEv);
+
+    // 4. Personel yorgunluk / mola
+    config.STAFF.forEach((p) => {
+      const s = state.staff[p.id];
+      if (!s || !s.hired) return;
+      if (s.resting) {
+        s.fatigue = Math.max(0, (s.fatigue || 0) - p.restRate * dt);
+      } else {
+        s.fatigue = Math.min(100, (s.fatigue || 0) + p.fatigueRate * dt);
+      }
+    });
+
+    // 5. Çaycı otomatik semaver desteği
+    if (stats.staffFx.autoTapPerSec > 0) {
+      cayciTapAccSec += dt * stats.staffFx.autoTapPerSec;
+      if (cayciTapAccSec >= 1) {
+        cayciTapAccSec -= 1;
+        if (completeSale('cay', stats)) audio.playCoinSale();
+      }
+    }
+
+    // 6. Müşteri spawn
+    let stimer = scene.getSpawnTimer() - dt * stats.customerDemandMult;
+    if (stimer <= 0) {
+      const orderItem = chooseCustomerOrder(stats);
+      const isVip = Math.random() < stats.vipChance;
+      const st = stats.stations[orderItem];
+      const basePatience = (16 + Math.random() * 5) * stats.patienceMult * (st ? st.patienceFactor : 1);
+      scene.spawnCustomer(orderItem, { isVip, patienceSec: Math.max(8, basePatience) });
+      stimer = 3.2 + Math.random() * 1.4;
+    }
+    scene.setSpawnTimer(stimer);
+
+    // 7. İstasyon üretimi, fırın ısısı ve yanma riski
+    const hasUsta = stats.staffFx.heatControl > 0;
+    config.STATIONS.forEach((cfg) => {
+      const st = stats.stations[cfg.id];
+      if (!st || st.level <= 0) return;
+
+      const canRun = !st.blockedByPower && st.hasStock;
+      if (cfg.hasHeat) {
+        if (canRun) {
+          state.heat[cfg.id] = Math.min(100, (state.heat[cfg.id] || 25) + st.heatRate * dt);
+        } else {
+          state.heat[cfg.id] = Math.max(22, (state.heat[cfg.id] || 25) - cfg.coolRate * dt);
+        }
+        // Usta aktifse 82+ derecede otomatik müdahale eder
+        if (hasUsta && state.heat[cfg.id] >= 82) {
+          state.heat[cfg.id] = Math.max(58, state.heat[cfg.id] - 24 * dt);
+        }
+        if (state.heat[cfg.id] >= 82 && canRun) {
+          audio.playHeatWarning();
+        }
+        // 100° = tepsi yanar!
+        if (state.heat[cfg.id] >= 100) {
+          state.heat[cfg.id] = 48;
+          economy.consumeRecipeStock(state, cfg.id);
+          const loss = Math.round(st.salePrice * 0.8);
+          state.today.burnedCount += 1;
+          state.today.burnedLoss += loss;
+          state.stats.burnedTotal += 1;
+          stateMod.adjustReputation(state, -0.06);
+          audio.playBurn();
+          scene.showFloater(`${cfg.shortName} yandı!`, 'warn', 2);
+          ui.showToast(`${cfg.name} aşırı ısındı, tepsi yandı!`, true);
+        }
+      }
+
+      if (!canRun) return;
+      prodAcc[cfg.id] = (prodAcc[cfg.id] || 0) + dt / st.cycleSec;
+      if (prodAcc[cfg.id] >= 1) {
+        prodAcc[cfg.id] -= 1;
+        if (completeSale(cfg.id, stats)) {
+          audio.playCoinSale();
+        }
+      }
+    });
+
+    // 8. Müşteri hareket & sabır
+    scene.tickCustomers(dt, {
+      onAngryLeave: () => {
+        state.today.angryLeft += 1;
+        state.stats.angryTotal += 1;
+        stateMod.adjustReputation(state, -0.14);
+        audio.playAngryLeave();
+        scene.showFloater('Müşteri gitti ★-', 'warn', 3);
+      },
+    });
+
+    // 9. Gün sonu (06:00)
+    if (state.dayTimeSec >= config.DAY_DURATION_SEC) {
+      const report = stateMod.settleEndOfDay(state, activeEv);
+      modalPaused = true;
+      audio.playDayEnd();
+      ui.showDayReportModal(report);
+      storage.saveGame(state);
+      refresh(true);
+    }
+  }
 
   function onFrame(nowMs) {
     rafId = window.requestAnimationFrame(onFrame);
-
     if (!lastFrameMs) {
       lastFrameMs = nowMs;
       return;
     }
-
-    const rawDeltaMs = Math.max(0, nowMs - lastFrameMs);
+    const rawMs = Math.max(0, nowMs - lastFrameMs);
     lastFrameMs = nowMs;
-    const dt = Math.min(0.1, rawDeltaMs / 1000);
-    if (dt <= 0) return;
+    const dt = Math.min(0.1, rawMs / 1000);
 
-    // 1. Combo decay & random event controller
-    stateMod.tickCombo(state, dt);
-    const evRes = eventCtrl.tick(dt, state, document.hidden);
-    if (evRes.spawned) {
-      if (evRes.spawned.kind === 'buff') {
-        audio.playGoldenBonus();
-        ui.showToast(evRes.spawned.title);
-        ui.announce(evRes.spawned.title);
-        saveNowSilently();
-      } else if (evRes.spawned.kind === 'sprite') {
-        audio.playMilestone();
-        ui.showToast(evRes.spawned.title + ' çıktı! Dokunarak kap!');
-        ui.announce(evRes.spawned.title + ' çıktı');
-      }
+    stepSimulation(dt);
+
+    renderAccMs += rawMs;
+    if (renderAccMs >= 160) {
+      renderAccMs = 0;
+      refresh(false);
     }
 
-    // 2. Derived stats with active event buff
-    const activeEv = eventCtrl.getActiveState();
-    const stats = economy.getDerivedStats(state, activeEv.buff);
-
-    // 3. Exact production revenue + authentic real cycle counts + visual cycles
-    let anyVisualSale = false;
-    for (let i = 0; i < PROD_IDS.length; i++) {
-      const id = PROD_IDS[i];
-      const st = stats.stations[id];
-      if (!st || st.level <= 0) {
-        realCycleAcc[id] = 0;
-        visualCycleAcc[id] = 0;
-        scene.setStationProgress(id, 0, false);
-        continue;
-      }
-
-      const earn = st.incomePerSec * dt;
-      if (Number.isFinite(earn) && earn > 0) {
-        state.cash = economy.safeAdd(state.cash, earn);
-        state.runEarned = economy.safeAdd(state.runEarned, earn);
-        state.lifetimeEarned = economy.safeAdd(state.lifetimeEarned, earn);
-      }
-
-      if (Number.isFinite(st.cycleExact) && st.cycleExact > 0) {
-        realCycleAcc[id] = (realCycleAcc[id] || 0) + dt / st.cycleExact;
-        const completed = Math.floor(realCycleAcc[id]);
-        if (completed > 0) {
-          realCycleAcc[id] -= completed;
-          state.stats.lifetimeSales = (state.stats.lifetimeSales || 0) + completed;
-          if (id === 'cay') {
-            state.stats.lifetimeTeaSold = (state.stats.lifetimeTeaSold || 0) + completed;
-            state.quests.dailyProgress.tea = (state.quests.dailyProgress.tea || 0) + completed;
-          }
-        }
-      }
-
-      if (Number.isFinite(st.visualCycle) && st.visualCycle > 0) {
-        visualCycleAcc[id] = (visualCycleAcc[id] || 0) + dt / st.visualCycle;
-        if (visualCycleAcc[id] >= 1) {
-          visualCycleAcc[id] %= 1;
-          if (!document.hidden) {
-            scene.spawnSaleFloater(id, st.incomePerCycle);
-            anyVisualSale = true;
-          }
-        }
-        scene.setStationProgress(id, visualCycleAcc[id], st.isSeriSatis);
-      }
-    }
-
-    if (anyVisualSale) {
-      audio.playCoinSale(true);
-    }
-
-    // 4. Customer pool & scene animations
-    if (!document.hidden) {
-      scene.tick(dt);
-    }
-
-    // 5. Daily quest rollover check (every 15s)
-    if (nowMs - lastDailyCheckMs >= 15000) {
-      lastDailyCheckMs = nowMs;
-      if (quests.ensureDailyDate(state)) {
-        ui.showToast('Günlük görevler yenilendi!');
-      }
-    }
-
-    // 6. Lightweight periodic scene sync (for event sprite ring & banner countdowns)
-    if (evRes.spawned || evRes.expiredSprite || evRes.expiredBuff || nowMs - lastSceneSyncMs >= 100) {
-      lastSceneSyncMs = nowMs;
-      const snap = buildSnapshot();
-      syncSceneFromSnapshot(snap);
-      ui.renderThrottled(snap);
-    }
-
-    // 7. Periodic autosave (every 5000ms)
-    autosaveAccMs += rawDeltaMs;
-    if (autosaveAccMs >= AUTOSAVE_MS) {
-      autosaveAccMs = 0;
-      saveNowSilently();
+    saveAccMs += rawMs;
+    if (saveAccMs >= 5000) {
+      saveAccMs = 0;
+      storage.saveGame(state);
     }
   }
 
-  /* ================= Bootstrap ================= */
-
   function boot() {
-    if (started) return;
-    started = true;
-
-    const now = Date.now();
     const loadRes = storage.loadGame();
     state = loadRes.state;
-    resetCycleAccumulators();
+    resetAccumulators();
 
-    quests.ensureDailyDate(state, new Date(now));
-    audio.init(Boolean(state.settings && state.settings.soundMuted));
-
+    audio.init(Boolean(state.settings.soundMuted));
     eventCtrl = eventsMod.createEventController();
-    // Exposed for automated test inspection only (no debug UI buttons)
-    Firin._activeEvents = eventCtrl;
+    lastPhaseId = config.getNightPhase(state.dayTimeSec).id;
 
     scene.init(document.getElementById('shop-scene'), {
       onSemaverTap: handleSemaverTap,
-      onEventTap: handleEventTap,
+      onEventClick: handleEventClick,
     });
 
     ui.init({
-      onBuyMode: handleBuyMode,
       onBuyStation: handleBuyStation,
+      onSetPrice: handleSetPrice,
+      onCoolStation: handleCoolStation,
+      onBuyStock: handleBuyStock,
+      onHireStaff: handleHireStaff,
+      onToggleRest: handleToggleRest,
       onBuyUpgrade: handleBuyUpgrade,
       onClaimQuest: handleClaimQuest,
-      onOpenPrestige: handleOpenPrestige,
-      onConfirmPrestige: handleConfirmPrestige,
+      onPrestige: handlePrestige,
+      onZabitaChoice: handleZabitaChoice,
+      onDayContinue: handleDayContinue,
       onToggleMute: handleToggleMute,
       onOpenSettings: handleOpenSettings,
-      onSaveNow: handleSaveNow,
-      onConfirmReset: handleConfirmReset,
-      onClaimOffline: handleClaimOffline,
-      onTabChange: handleTabChange,
-      onUpgradeFilter: handleUpgradeFilter,
+      onTogglePause: handleTogglePause,
+      onCloseSettings: () => refresh(false),
+      onReset: handleReset,
+      onTabChange: () => {
+        audio.unlock();
+        audio.playUiTap();
+        refresh(false);
+      },
     });
 
-    let offlineRes = { show: false, pendingOffline: null };
-    if (loadRes.isNew) {
-      state.lastExitAt = now;
-    } else {
-      offlineRes = stateMod.computeOffline(state, now);
-    }
+    // Safe non-trapping pinch-out guard for iOS Safari
+    const unlock = () => audio.unlock();
+    const isZoomedIn = () => Boolean(window.visualViewport && window.visualViewport.scale > 1.01);
+    document.addEventListener('pointerdown', unlock, { passive: true });
+    document.addEventListener('touchstart', unlock, { passive: true });
+    document.addEventListener('gesturestart', (e) => {
+      if (isZoomedIn() || (e.scale && e.scale < 1)) return;
+      e.preventDefault();
+    }, { passive: false });
+    document.addEventListener('gesturechange', (e) => {
+      if (isZoomedIn() || (e.scale && e.scale < 1)) return;
+      e.preventDefault();
+    }, { passive: false });
 
-    if (loadRes.recovered) {
-      ui.showToast('Kayıt okunamadı, yeni dükkân açıldı');
-      ui.announce('Kayıt okunamadı, yeni dükkân açıldı');
-    }
+    // Save on page hide
+    window.addEventListener('pagehide', () => storage.saveGame(state));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) storage.saveGame(state);
+    });
 
-    // Gesture unlock safeguard & non-trapping Safari pinch guard:
-    // Allow zooming back out whenever already zoomed in or pinching outward.
-    const unlockHandler = () => audio.unlock();
-    const isZoomedIn = () =>
-      Boolean(window.visualViewport && window.visualViewport.scale > 1.01);
-    document.addEventListener('pointerdown', unlockHandler, { passive: true });
-    document.addEventListener('touchstart', unlockHandler, { passive: true });
-    document.addEventListener('keydown', unlockHandler, { passive: true });
-    document.addEventListener(
-      'gesturestart',
-      (e) => {
-        if (isZoomedIn() || (e.scale && e.scale < 1)) return;
-        e.preventDefault();
+    // Automated E2E verification hook (not surfaced in UI)
+    Firin._debug = {
+      getState: () => state,
+      getEvent: () => eventCtrl.getActive(),
+      advanceSeconds: (sec) => {
+        const steps = Math.max(1, Math.ceil(sec / 0.1));
+        const stepDt = sec / steps;
+        for (let i = 0; i < steps; i++) {
+          if (modalPaused) break;
+          stepSimulation(stepDt);
+        }
+        refresh(false);
       },
-      { passive: false }
-    );
-    document.addEventListener(
-      'gesturechange',
-      (e) => {
-        if (isZoomedIn() || (e.scale && e.scale < 1)) return;
-        e.preventDefault();
+      spawnEvent: (id) => {
+        const ev = eventCtrl.spawnSpecific(id, state);
+        refresh(false);
+        return ev;
       },
-      { passive: false }
-    );
-
-    storage.bindLifecycleSaves(
-      () => state,
-      () => {
-        quests.ensureDailyDate(state);
-      }
-    );
+    };
 
     ui.setActiveTab('stations');
-    refreshAll();
-
-    if (offlineRes.show && offlineRes.pendingOffline) {
-      ui.showOfflineModal(offlineRes.pendingOffline);
-    }
-
+    refresh(true);
     lastFrameMs = performance.now ? performance.now() : Date.now();
-    lastDailyCheckMs = lastFrameMs;
-    lastSceneSyncMs = lastFrameMs;
     rafId = window.requestAnimationFrame(onFrame);
   }
 
-  Firin.main = Object.freeze({
-    boot,
-    getState: () => state,
-    getSnapshot: buildSnapshot,
-    isRunning: () => rafId !== null,
-  });
+  Firin.main = Object.freeze({ boot, isRunning: () => rafId !== null });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot, { once: true });
