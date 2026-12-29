@@ -24,6 +24,7 @@
   const padViews = {};
   let mainCounterView = null;
   let expressCounterView = null;
+  let bonusChestView = null;
 
   const bounces = []; // { obj, t }
   const flights = []; // { mesh, x0,y0,z0, x1,y1,z1, t, dur }
@@ -282,6 +283,10 @@
       padViews[pCfg.id] = { ...view, cfg: pCfg };
     });
 
+    // Reusable spinning 3D Golden Simit Bonus Drop
+    bonusChestView = meshes.createBonusChestMesh();
+    scene.add(bonusChestView.root);
+
     // Rising 3D steam puffs above ovens & semaver
     const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
     const steamGeo = new THREE.SphereGeometry(0.14, 8, 6);
@@ -517,6 +522,20 @@
       pv.updateProgress(padPaid[pCfg.id] || 0, padCost);
       pv.signMesh.position.y = 0.68 + Math.sin(t * 3.8 + pCfg.x) * 0.045;
     });
+
+    // 5b. Spinning 3D Golden Simit Bonus Drop
+    if (bonusChestView) {
+      const bd = syncData.bonusDrop;
+      const show = Boolean(bd && bd.active);
+      bonusChestView.root.visible = show;
+      if (show) {
+        bonusChestView.root.position.set(bd.x, 0, bd.z);
+        bonusChestView.spinner.rotation.y = t * 2.8;
+        bonusChestView.spinner.position.y = 0.78 + Math.sin(t * 4.5) * 0.14;
+        const rs = 0.92 + Math.sin(t * 6) * 0.12;
+        bonusChestView.ring.scale.setScalar(rs);
+      }
+    }
 
     // 6. Elastic 3D unlock bounces
     for (let i = bounces.length - 1; i >= 0; i--) {

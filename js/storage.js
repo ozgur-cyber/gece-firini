@@ -30,8 +30,8 @@
       totalEarned: 0,
       unlocked: { zones, stations, tables, staff },
       padPaid,
-      upgrades: { speed: 0, capacity: 0, income: 0, staff: 0 },
-      stats: { served: 0, cleaned: 0, padsOpened: 0 },
+      upgrades: { speed: 0, capacity: 0, ovenSpeed: 0, income: 0, staff: 0 },
+      stats: { served: 0, cleaned: 0, padsOpened: 0, missed: 0, bestStreak: 0, vipServed: 0 },
       settings: { soundMuted: Boolean(keepMuted) },
       savedAt: Date.now(),
     };

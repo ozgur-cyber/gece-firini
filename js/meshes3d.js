@@ -897,12 +897,55 @@
     bagMesh.visible = false;
     bodyGroup.add(bagMesh);
 
+    // VIP Golden Crown (gleaming 3D royalty!)
+    if (opts.isVip) {
+      const crownMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.22, metalness: 0.82 });
+      const crownGroup = new THREE.Group();
+      crownGroup.position.set(0, 1.63, 0);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.14, 12), crownMat);
+      crownGroup.add(band);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.16, 6), crownMat);
+        spike.position.set(Math.cos(ang) * 0.17, 0.12, Math.sin(ang) * 0.17);
+        crownGroup.add(spike);
+      }
+      const gem = new THREE.Mesh(
+        new THREE.SphereGeometry(0.05, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      gem.position.set(0, 0.02, 0.22);
+      crownGroup.add(gem);
+      bodyGroup.add(crownGroup);
+    }
+
     // Floating 3D Order Sprite (hidden unless queuing)
     const orderSprite = new THREE.Sprite(getOrderSpriteMaterial('simit', 1));
     orderSprite.scale.set(1.35, 0.68, 1);
     orderSprite.position.set(0, 2.28, 0);
+    orderSprite.renderOrder = 15;
     orderSprite.visible = false;
     root.add(orderSprite);
+
+    // Floating 3D Patience Bar Sprite (rounded pill, green -> amber -> red, always faces camera!)
+    const patCanvas = document.createElement('canvas');
+    patCanvas.width = 160;
+    patCanvas.height = 32;
+    const patCtx = patCanvas.getContext('2d');
+    const patTex = new THREE.CanvasTexture(patCanvas);
+    if (THREE.SRGBColorSpace) patTex.colorSpace = THREE.SRGBColorSpace;
+    const patSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: patTex,
+      transparent: true,
+      depthTest: false,
+      toneMapped: false,
+    }));
+    patSprite.scale.set(1.18, 0.24, 1);
+    patSprite.position.set(0, 2.86, 0);
+    patSprite.renderOrder = 20;
+    patSprite.visible = false;
+    root.add(patSprite);
+    let lastPatPct = -1;
 
     return {
       root,
@@ -919,6 +962,30 @@
         if (show && productId) {
           orderSprite.material = getOrderSpriteMaterial(productId, qty || 1);
         }
+      },
+      setPatience(ratio) {
+        if (ratio === null || ratio === undefined) {
+          patSprite.visible = false;
+          return;
+        }
+        patSprite.visible = true;
+        const r = Math.max(0.02, Math.min(1, ratio));
+        const pct = Math.round(r * 25); // redraw smoothly in 4% steps (zero GC churn!)
+        if (pct === lastPatPct) return;
+        lastPatPct = pct;
+        patCtx.clearRect(0, 0, 160, 32);
+        patCtx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        roundRect2D(patCtx, 2, 2, 156, 28, 14);
+        patCtx.fill();
+        patCtx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        patCtx.lineWidth = 3;
+        patCtx.stroke();
+        const col = r > 0.55 ? '#22c55e' : r > 0.28 ? '#f59e0b' : '#ef4444';
+        patCtx.fillStyle = col;
+        const fillW = Math.max(14, Math.round(144 * r));
+        roundRect2D(patCtx, 8, 8, fillW, 16, 8);
+        patCtx.fill();
+        patTex.needsUpdate = true;
       },
       animate(t, isWalking, carryingCount, isSeated, phaseSeed) {
         const seed = phaseSeed || 0;
@@ -956,6 +1023,34 @@
     };
   }
 
+  function createBonusChestMesh() {
+    initAssets();
+    const root = new THREE.Group();
+    root.visible = false;
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.88, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85, toneMapped: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.04;
+
+    const spinner = new THREE.Group();
+    spinner.position.y = 0.78;
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.85 });
+    const simit = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.125, 12, 22), goldMat);
+    simit.castShadow = true;
+    const gemTop = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, toneMapped: false })
+    );
+    gemTop.position.y = 0.56;
+    spinner.add(simit, gemTop);
+
+    root.add(ring, spinner);
+    return { root, ring, spinner };
+  }
+
   Firin.meshes3d = Object.freeze({
     initAssets,
     textures,
@@ -968,5 +1063,6 @@
     createTableMesh,
     createPadMesh,
     createCharacterMesh,
+    createBonusChestMesh,
   });
 })();

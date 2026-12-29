@@ -36,6 +36,11 @@
   let expSpawnTimer = 1.4;
   let mainServeTimer = 0;
   let expServeTimer = 0;
+  let comboStreak = 0;
+  let rushTimer = 0;
+  let rushCooldown = 54;
+  let turboTimer = 0;
+  let bonusDrop = { active: false, x: 0, z: 0, ttl: 0, cooldown: 30 };
 
   const joystick = { active: false, pointerId: null, sx: 0, sy: 0, cx: 0, cy: 0, dx: 0, dy: 0 };
   const keys = Object.create(null);
@@ -50,11 +55,19 @@
 
   function getPlayerSpeed() {
     const v = config.UPGRADES.speed.values;
-    return v[Math.min(v.length - 1, state.upgrades.speed || 0)];
+    const base = v[Math.min(v.length - 1, state.upgrades.speed || 0)];
+    return base * (turboTimer > 0 ? 1.4 : 1.0);
   }
   function getPlayerCap() {
     const v = config.UPGRADES.capacity.values;
     return v[Math.min(v.length - 1, state.upgrades.capacity || 0)];
+  }
+  function getOvenSpeedMult() {
+    const v = config.UPGRADES.ovenSpeed.values;
+    return v[Math.min(v.length - 1, state.upgrades.ovenSpeed || 0)];
+  }
+  function getComboMult() {
+    return 1 + Math.min(10, comboStreak) * 0.1;
   }
   function getPadCost(pad) {
     return config.getPadCost(pad, state.chapterIndex);
@@ -63,7 +76,8 @@
     const v = config.UPGRADES.income.values;
     const ch = config.getChapter(state.chapterIndex);
     const zoneBonus = 1 + (Object.values(state.unlocked.zones).filter(Boolean).length - 1) * 0.12;
-    return v[Math.min(v.length - 1, state.upgrades.income || 0)] * zoneBonus * ch.mult;
+    const rushBonus = rushTimer > 0 ? 1.35 : 1.0;
+    return v[Math.min(v.length - 1, state.upgrades.income || 0)] * zoneBonus * ch.mult * getComboMult() * rushBonus;
   }
   function getStaffSpeedMult() {
     const v = config.UPGRADES.staff.speedMult;
@@ -124,6 +138,11 @@
     if (state.unlocked.stations.semaver) mainStock.cay = 2;
     mainCash = 0;
     expressCash = 0;
+    comboStreak = 0;
+    rushTimer = 0;
+    rushCooldown = config.getChapter(state.chapterIndex).rushInterval;
+    turboTimer = 0;
+    bonusDrop = { active: false, x: 0, z: 0, ttl: 0, cooldown: 28 };
 
     tableRuntime = {};
     config.TABLES.forEach((t) => {
@@ -432,13 +451,21 @@
     while (used.has(slot) && slot < slots.length) slot++;
     if (slot >= slots.length) return;
 
+    const ch = config.getChapter(state.chapterIndex);
+    const openZones = Object.values(state.unlocked.zones).filter(Boolean).length;
+    const isVip = Math.random() < ch.vipChance + (rushTimer > 0 ? 0.08 : 0);
     const prod = pickUnlockedProduct(isExpress);
-    const qty = 1 + (Math.random() < 0.38 ? 1 : 0);
+    let qty = 1 + (Math.random() < 0.44 ? 1 : 0);
+    if (openZones >= 2 && Math.random() < (rushTimer > 0 ? 0.55 : 0.3)) qty += 1;
+    if (isVip) qty = Math.min(4, Math.max(2, qty + (Math.random() < 0.55 ? 1 : 0)));
+    const maxPatience = ch.patienceSec * (isVip ? 0.8 : 1.0) * (isExpress ? 0.9 : 1.0) * (rushTimer > 0 ? 0.88 : 1.0);
+
     const view = meshes.createCharacterMesh({
-      shirt: CUST_SHIRTS[Math.floor(Math.random() * CUST_SHIRTS.length)],
+      shirt: isVip ? '#f59e0b' : CUST_SHIRTS[Math.floor(Math.random() * CUST_SHIRTS.length)],
       hat: CUST_HATS[Math.floor(Math.random() * CUST_HATS.length)],
       skin: SKINS[Math.floor(Math.random() * SKINS.length)],
       hairStyle: Math.random() < 0.45 ? 1 : 0,
+      isVip,
     });
     const sx = isExpress ? config.EXPRESS_COUNTER.spawnX : config.MAIN_COUNTER.doorX + (Math.random() - 0.5) * 1.4;
     const sz = isExpress ? config.EXPRESS_COUNTER.spawnZ : 9.4;
@@ -455,6 +482,9 @@
       targetZ: slots[slot].z,
       orderProduct: prod,
       orderQty: qty,
+      isVip,
+      waitTime: 0,
+      maxPatience,
       wantDineIn: !isExpress && Math.random() < 0.64,
       isExpress,
       tableId: null,
@@ -469,8 +499,70 @@
     });
   }
 
+  function pickBonusSpot() {
+    const spots = [
+      { z: 1, x: -0.4, zPos: -1.6 },
+      { z: 1, x: 1.6, zPos: -2.4 },
+      { z: 2, x: -10.4, zPos: -0.2 },
+      { z: 2, x: -11.6, zPos: 3.6 },
+      { z: 3, x: 8.6, zPos: 0.4 },
+      { z: 4, x: -2.6, zPos: -8.2 },
+      { z: 4, x: -8.8, zPos: -9.8 },
+      { z: 5, x: -5.4, zPos: 8.2 },
+    ].filter((s) => state.unlocked.zones[s.z]);
+    return spots[Math.floor(Math.random() * spots.length)] || spots[0];
+  }
+
   function step(dt) {
     animTime += dt;
+
+    // 0. Dynamic Arcade Events: Turbo Boost, Rush Hour Waves, Golden Simit Bonus Drop
+    if (turboTimer > 0) turboTimer = Math.max(0, turboTimer - dt);
+    const ch = config.getChapter(state.chapterIndex);
+    if (rushTimer > 0) {
+      rushTimer = Math.max(0, rushTimer - dt);
+      if (rushTimer === 0) {
+        showToast('Gece Akını bitti!');
+      }
+    } else {
+      rushCooldown -= dt;
+      if (rushCooldown <= 0) {
+        rushTimer = 20;
+        rushCooldown = ch.rushInterval;
+        audio.playUnlockFanfare(true);
+        showToast('🔥 Gece Akını! (20 sn · +35% Kazanç)');
+      }
+    }
+
+    if (bonusDrop.active) {
+      bonusDrop.ttl -= dt;
+      if (Math.hypot(player.x - bonusDrop.x, player.z - bonusDrop.z) < 1.65) {
+        const openZ = Object.values(state.unlocked.zones).filter(Boolean).length;
+        const reward = Math.round((150 + openZ * 55) * ch.mult);
+        addCash(reward);
+        turboTimer = 6;
+        audio.playUnlockFanfare(false);
+        world3d.spawnConfetti(bonusDrop.x, bonusDrop.z, '#facc15', 24);
+        spawnScreenFloater(`+${reward}₺ TURBO!`, bonusDrop.x, 1.5, bonusDrop.z, '#f59e0b');
+        showToast(`Altın Simit! +${reward}₺ & 6sn Turbo`);
+        bonusDrop.active = false;
+        bonusDrop.cooldown = 36 + Math.random() * 14;
+      } else if (bonusDrop.ttl <= 0) {
+        bonusDrop.active = false;
+        bonusDrop.cooldown = 34 + Math.random() * 14;
+      }
+    } else {
+      bonusDrop.cooldown -= dt;
+      if (bonusDrop.cooldown <= 0) {
+        const spot = pickBonusSpot();
+        bonusDrop.active = true;
+        bonusDrop.x = spot.x;
+        bonusDrop.z = spot.zPos;
+        bonusDrop.ttl = 16;
+        audio.playPickup(5);
+        showToast('✨ Altın Simit çıktı! Koşup yakala!');
+      }
+    }
 
     // 1. Player Movement (3D X/Z plane aligned with camera)
     let ix = 0;
@@ -508,11 +600,12 @@
     player.view.root.rotation.y = player.yaw;
     player.view.animate(animTime, player.isWalking, player.stack.length, false, 0);
 
-    // 2. 3D Station Auto-Production
+    // 2. 3D Station Auto-Production (scaled by ovenSpeed upgrade!)
+    const ovenMult = getOvenSpeedMult();
     Object.keys(config.STATIONS).forEach((id) => {
       if (!state.unlocked.stations[id]) return;
       const st = config.STATIONS[id];
-      const boost = id === 'semaver' && state.unlocked.staff.cayci ? 1.42 : 1.0;
+      const boost = (id === 'semaver' && state.unlocked.staff.cayci ? 1.38 : 1.0) * ovenMult;
       stationTimers[id] += dt * boost;
       if (stationTimers[id] >= st.produceSec) {
         stationTimers[id] = 0;
@@ -980,18 +1073,36 @@
       a.view.animate(animTime, a.isWalking, a.stack.length, false, a.seed);
     });
 
-    // 9. Customer Spawning & Checkout Service
+    // 9. Customer Spawning & Checkout Service (faster in later chapters & Rush waves!)
+    const rushSpawnMult = rushTimer > 0 ? 0.56 : 1.0;
+    const chSpawnScale = ch.spawnScale || 1.0;
     mainSpawnTimer -= dt;
     if (mainSpawnTimer <= 0) {
       spawnCustomer(false);
-      mainSpawnTimer = 2.3 + Math.random() * 1.0;
+      mainSpawnTimer = (2.15 + Math.random() * 0.9) * chSpawnScale * rushSpawnMult;
     }
     if (state.unlocked.zones[3]) {
       expSpawnTimer -= dt;
       if (expSpawnTimer <= 0) {
         spawnCustomer(true);
-        expSpawnTimer = 3.0 + Math.random() * 1.2;
+        expSpawnTimer = (2.8 + Math.random() * 1.1) * chSpawnScale * rushSpawnMult;
       }
+    }
+
+    function recordOnTimeServe(cust, wx, wz) {
+      comboStreak += 1;
+      state.stats.served += 1;
+      state.stats.bestStreak = Math.max(state.stats.bestStreak || 0, comboStreak);
+      if (cust.isVip) {
+        state.stats.vipServed = (state.stats.vipServed || 0) + 1;
+        world3d.spawnConfetti(wx, wz, '#facc15', 16);
+        spawnScreenFloater('VIP ×2.6!', wx, 1.85, wz, '#f59e0b');
+        audio.playUnlockFanfare(false);
+      } else {
+        audio.playDrop();
+      }
+      cust.view.setOrderBubble(false);
+      cust.view.setPatience(null);
     }
 
     // Main counter serve front customer
@@ -1007,11 +1118,10 @@
           mainServeTimer = 0;
           mainStock[frontMain.orderProduct] -= frontMain.orderQty;
           const baseP = config.PRODUCTS[frontMain.orderProduct].price;
-          const bill = Math.round(baseP * frontMain.orderQty * getIncomeMult());
+          const vipMult = frontMain.isVip ? 2.6 : 1.0;
+          const bill = Math.round(baseP * frontMain.orderQty * getIncomeMult() * vipMult);
           mainCash += bill;
-          state.stats.served += 1;
-          frontMain.view.setOrderBubble(false);
-          audio.playDrop();
+          recordOnTimeServe(frontMain, config.MAIN_COUNTER.x, config.MAIN_COUNTER.z);
 
           const seat = frontMain.wantDineIn ? findFreeSeat() : null;
           if (seat) {
@@ -1044,19 +1154,18 @@
         expServeTimer = 0;
         expressStock[frontExp.orderProduct] -= frontExp.orderQty;
         const baseP = config.PRODUCTS[frontExp.orderProduct].price;
-        const bill = Math.round(baseP * frontExp.orderQty * config.EXPRESS_COUNTER.bonusMult * getIncomeMult());
+        const vipMult = frontExp.isVip ? 2.6 : 1.0;
+        const bill = Math.round(baseP * frontExp.orderQty * config.EXPRESS_COUNTER.bonusMult * getIncomeMult() * vipMult);
         expressCash += bill;
-        state.stats.served += 1;
-        frontExp.view.setOrderBubble(false);
+        recordOnTimeServe(frontExp, config.EXPRESS_COUNTER.x, config.EXPRESS_COUNTER.z);
         frontExp.view.bagMesh.visible = true;
         frontExp.targetX = 17.5;
         frontExp.targetZ = 7.5;
         frontExp.state = 'leaving';
-        audio.playDrop();
       }
     }
 
-    // Customer state updates
+    // Customer state updates + 3D patience timer
     for (let i = customers.length - 1; i >= 0; i--) {
       const c = customers[i];
       let seated = false;
@@ -1064,16 +1173,35 @@
         if (steerToward(c, c.targetX, c.targetZ, 3.6, dt)) {
           c.state = 'queuing';
           c.yaw = Math.PI;
+          c.waitTime = 0;
           c.view.setOrderBubble(true, c.orderProduct, c.orderQty);
+          c.view.setPatience(1);
         }
       } else if (c.state === 'to_exp_queue') {
         if (steerToward(c, c.targetX, c.targetZ, 3.6, dt)) {
           c.state = 'exp_queuing';
           c.yaw = -Math.PI / 2;
+          c.waitTime = 0;
           c.view.setOrderBubble(true, c.orderProduct, c.orderQty);
+          c.view.setPatience(1);
         }
       } else if (c.state === 'queuing' || c.state === 'exp_queuing') {
         c.isWalking = false;
+        c.waitTime = (c.waitTime || 0) + dt;
+        const remRatio = 1 - c.waitTime / Math.max(1, c.maxPatience || 24);
+        c.view.setPatience(remRatio);
+        if (remRatio <= 0) {
+          c.view.setOrderBubble(false);
+          c.view.setPatience(null);
+          const brokeStreak = comboStreak >= 2;
+          comboStreak = 0;
+          state.stats.missed = (state.stats.missed || 0) + 1;
+          spawnScreenFloater(brokeStreak ? 'Kaçtı! Seri ×1' : 'Kaçtı!', c.x, 1.85, c.z, '#ef4444');
+          if (brokeStreak) showToast('Müşteri beklemekten sıkıldı · Seri sıfırlandı!');
+          c.targetX = c.isExpress ? 17.5 : config.MAIN_COUNTER.doorX;
+          c.targetZ = c.isExpress ? 7.5 : 10.5;
+          c.state = 'leaving';
+        }
       } else if (c.state === 'to_seat') {
         if (steerToward(c, c.targetX, c.targetZ, 3.5, dt)) {
           c.state = 'eating';
@@ -1101,7 +1229,8 @@
           const rt = tableRuntime[c.tableId];
           if (rt && tv) {
             rt.dirty = true;
-            rt.tipCash += Math.round(12 * tv.cfg.tipMult * getIncomeMult());
+            const vipTip = c.isVip ? 2.4 : 1.0;
+            rt.tipCash += Math.round(12 * tv.cfg.tipMult * getIncomeMult() * vipTip);
           }
           c.tableId = null;
           c.seatIdx = -1;
@@ -1147,6 +1276,18 @@
       }
     }
     if (els.btnMute) els.btnMute.setAttribute('aria-pressed', state.settings.soundMuted ? 'true' : 'false');
+    if (els.eventStrip) {
+      const pills = [];
+      if (rushTimer > 0) pills.push(`<span class="ev-pill rush">🔥 Akın · ${Math.ceil(rushTimer)}sn</span>`);
+      if (comboStreak >= 2) pills.push(`<span class="ev-pill combo">★ Seri ×${getComboMult().toFixed(1)}</span>`);
+      if (turboTimer > 0) pills.push(`<span class="ev-pill turbo">⚡ Turbo · ${Math.ceil(turboTimer)}sn</span>`);
+      if (bonusDrop.active) pills.push(`<span class="ev-pill gold">✨ Altın Simit · ${Math.ceil(bonusDrop.ttl)}sn</span>`);
+      const html = pills.join('');
+      if (els.eventStrip.dataset.key !== html) {
+        els.eventStrip.dataset.key = html;
+        els.eventStrip.innerHTML = html;
+      }
+    }
   }
 
   function renderUpgradeModal() {
@@ -1313,6 +1454,7 @@
       visiblePads: config.PADS.filter(isPadVisible),
       padPaid: state.padPaid,
       padCosts,
+      bonusDrop,
       playerPos: player,
     });
     updateHud();
@@ -1333,6 +1475,7 @@
     els.cashVal = document.getElementById('cash-val');
     els.zoneLabel = document.getElementById('zone-label');
     els.zoneFill = document.getElementById('zone-fill');
+    els.eventStrip = document.getElementById('event-strip');
     els.btnChapterReady = document.getElementById('btn-chapter-ready');
     els.btnUpgrade = document.getElementById('btn-upgrade');
     els.btnMute = document.getElementById('btn-mute');
@@ -1429,6 +1572,20 @@
       getTables: () => tableRuntime,
       getChapterStatus,
       advanceChapter,
+      getEventInfo: () => ({
+        comboStreak,
+        comboMult: getComboMult(),
+        rushTimer,
+        turboTimer,
+        bonusDrop: { ...bonusDrop },
+      }),
+      triggerRush: (sec) => { rushTimer = sec || 20; },
+      spawnBonusDrop: (x, z) => {
+        bonusDrop.active = true;
+        bonusDrop.x = x;
+        bonusDrop.z = z;
+        bonusDrop.ttl = 16;
+      },
       getPadCost: (padOrId) => {
         const pad = typeof padOrId === 'string' ? config.PADS.find((x) => x.id === padOrId) : padOrId;
         return pad ? getPadCost(pad) : 0;
