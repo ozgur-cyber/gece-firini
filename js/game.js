@@ -183,6 +183,8 @@
         yaw: 0,
         isWalking: false,
         stack: [],
+        mode: 'pickup',
+        dropToExpress: null,
         cd: 0,
         targetTableId: null,
         seed: idx * 1.7,
@@ -695,51 +697,89 @@
     }
 
     function runCarrier(a, stationIds, preferExpress, sp) {
-      const candidateIds = Object.keys(config.STATIONS).filter((sid) => {
-        if (!state.unlocked.stations[sid]) return false;
-        return !stationIds || stationIds.includes(sid);
-      });
-      let bestStation = null;
-      let lowestStock = Infinity;
-      candidateIds.forEach((sid) => {
-        const st = config.STATIONS[sid];
-        if ((stationTrays[sid] || 0) <= 0) return;
-        if (a.stack.length > 0 && a.stack[0] !== st.product) return;
-        const sc = preferExpress && state.unlocked.zones[3]
-          ? (expressStock[st.product] || 0)
-          : (mainStock[st.product] || 0) + (state.unlocked.zones[3] ? (expressStock[st.product] || 0) : 0);
-        if (sc < lowestStock) {
-          lowestStock = sc;
-          bestStation = st;
-        }
-      });
-
-      if (a.stack.length < sCap && bestStation) {
-        if (steerToward(a, bestStation.trayX, bestStation.trayZ + 0.7, sp, dt) && a.cd <= 0) {
-          stationTrays[bestStation.id]--;
-          a.stack.push(bestStation.product);
-          world3d.syncCarryStack(a.view.carryGroup, a.stack);
-          a.cd = 0.14;
-        }
-        return true;
+      if (a.stack.length === 0) {
+        a.mode = 'pickup';
+        a.dropToExpress = null;
       }
+
+      if (a.mode !== 'deliver') {
+        const candidateIds = Object.keys(config.STATIONS).filter((sid) => {
+          if (!state.unlocked.stations[sid]) return false;
+          return !stationIds || stationIds.includes(sid);
+        });
+        let bestStation = null;
+        let lowestStock = Infinity;
+        candidateIds.forEach((sid) => {
+          const st = config.STATIONS[sid];
+          if ((stationTrays[sid] || 0) <= 0) return;
+          if (a.stack.length > 0 && a.stack[0] !== st.product) return;
+          const sc = preferExpress && state.unlocked.zones[3]
+            ? (expressStock[st.product] || 0)
+            : (mainStock[st.product] || 0) + (state.unlocked.zones[3] ? (expressStock[st.product] || 0) : 0);
+          if (sc < lowestStock) {
+            lowestStock = sc;
+            bestStation = st;
+          }
+        });
+
+        if (a.stack.length < sCap && bestStation) {
+          if (steerToward(a, bestStation.trayX, bestStation.trayZ + 0.7, sp, dt) && a.cd <= 0) {
+            stationTrays[bestStation.id]--;
+            a.stack.push(bestStation.product);
+            world3d.syncCarryStack(a.view.carryGroup, a.stack);
+            a.cd = 0.14;
+            if (a.stack.length >= sCap || (stationTrays[bestStation.id] || 0) <= 0) {
+              a.mode = 'deliver';
+              a.dropToExpress = null;
+            }
+          }
+          return true;
+        }
+
+        if (a.stack.length > 0) {
+          a.mode = 'deliver';
+          a.dropToExpress = null;
+        } else {
+          return false;
+        }
+      }
+
+      // Delivering mode: commit to ONE counter and empty the entire stack before picking up again!
       if (a.stack.length > 0) {
-        const prod = a.stack[a.stack.length - 1];
-        const toExpress = state.unlocked.zones[3] && (
-          preferExpress
-            ? (expressStock[prod] || 0) <= (mainStock[prod] || 0) + 4
-            : (expressStock[prod] || 0) < (mainStock[prod] || 0)
-        );
+        if (a.dropToExpress === null || a.dropToExpress === undefined) {
+          const prod = a.stack[a.stack.length - 1];
+          a.dropToExpress = Boolean(
+            state.unlocked.zones[3] && (
+              preferExpress
+                ? (expressStock[prod] || 0) <= (mainStock[prod] || 0) + 4
+                : (expressStock[prod] || 0) < (mainStock[prod] || 0)
+            )
+          );
+        }
+        const toExpress = Boolean(state.unlocked.zones[3] && a.dropToExpress);
         const dropTarget = toExpress ? config.EXPRESS_COUNTER : config.MAIN_COUNTER;
         if (steerToward(a, dropTarget.dropX, dropTarget.dropZ, sp, dt) && a.cd <= 0) {
           const it = a.stack.pop();
           if (toExpress) expressStock[it] = (expressStock[it] || 0) + 1;
           else mainStock[it] = (mainStock[it] || 0) + 1;
           world3d.syncCarryStack(a.view.carryGroup, a.stack);
+          world3d.spawnFlight(
+            it,
+            { x: a.x, y: 1.05, z: a.z },
+            { x: dropTarget.x, y: 1.15, z: dropTarget.z },
+            0.14
+          );
           a.cd = 0.1;
+          if (a.stack.length === 0) {
+            a.mode = 'pickup';
+            a.dropToExpress = null;
+          }
         }
         return true;
       }
+
+      a.mode = 'pickup';
+      a.dropToExpress = null;
       return false;
     }
 
