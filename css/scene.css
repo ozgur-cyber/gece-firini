@@ -1,0 +1,744 @@
+/* Gece Açık Mahalle Fırını & Çay Ocağı — Live Top SVG Shop Scene & Animations */
+/* Performance rule: zero animated <feGaussianBlur> filters; transform/opacity + radial gradients only. */
+
+.shop-scene {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  height: clamp(196px, min(35.5dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 420px)), 316px);
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-stop-top, #0b132b) 0%, var(--sky-stop-mid, #13203d) 58%, var(--sky-stop-horizon, #1a2744) 100%);
+  border-bottom: 1px solid rgba(255, 207, 110, 0.22);
+  isolation: isolate;
+}
+
+/* Subtle Istanbul neighborhood sky tints per branch (prestige progression) */
+.shop-scene[data-branch="0"] {
+  --sky-stop-top: #0b132b;
+  --sky-stop-mid: #13203d;
+  --sky-stop-horizon: #1a2744;
+  --event-tint: transparent;
+}
+.shop-scene[data-branch="1"] { /* Kadıköy — warmer ferry indigo */
+  --sky-stop-top: #0d1636;
+  --sky-stop-mid: #1a2850;
+  --sky-stop-horizon: #263152;
+}
+.shop-scene[data-branch="2"] { /* Beşiktaş — deep Bosphorus teal-navy */
+  --sky-stop-top: #081828;
+  --sky-stop-mid: #102a3f;
+  --sky-stop-horizon: #1a374b;
+}
+.shop-scene[data-branch="3"] { /* Taksim — plum-midnight İstiklal glow */
+  --sky-stop-top: #18102b;
+  --sky-stop-mid: #271a42;
+  --sky-stop-horizon: #382348;
+}
+.shop-scene[data-branch="4"] { /* Galata — golden-amber slate */
+  --sky-stop-top: #0e1428;
+  --sky-stop-mid: #1e2340;
+  --sky-stop-horizon: #322a40;
+}
+.shop-scene[data-branch="5"] { /* Nişantaşı — crisp royal midnight */
+  --sky-stop-top: #0a1026;
+  --sky-stop-mid: #161f42;
+  --sky-stop-horizon: #222c54;
+}
+.shop-scene[data-branch="6"] { /* Bebek — calm sea blue */
+  --sky-stop-top: #081629;
+  --sky-stop-mid: #122844;
+  --sky-stop-horizon: #1f3954;
+}
+.shop-scene[data-branch="7"],
+.shop-scene[data-branch-endless="true"] { /* Karaköy / Endless — warm copper dusk-night */
+  --sky-stop-top: #131126;
+  --sky-stop-mid: #241d38;
+  --sky-stop-horizon: #3a2736;
+}
+
+.shop-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Dynamic SVG sky gradient stops follow branch vars via inline SVG rects overlaid cleanly */
+.scene-sky-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms ease;
+  z-index: 1;
+}
+
+.shop-scene[data-active-event="gece_vardiyasi"] .scene-sky-overlay {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 62%, rgba(245, 166, 35, 0.16), rgba(159, 18, 57, 0.10) 58%, transparent 80%);
+}
+
+.shop-scene[data-active-event="sabah_akini"] .scene-sky-overlay {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.12) 0%, rgba(245, 158, 11, 0.18) 65%, rgba(255, 207, 110, 0.22) 100%);
+}
+
+.shop-scene[data-active-event="komsu_ikrami"] .scene-sky-overlay {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 68%, rgba(52, 211, 153, 0.14), rgba(245, 166, 35, 0.08) 55%, transparent 78%);
+}
+
+/* SVG Ambient Sky & City */
+.star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 4.2s ease-in-out infinite alternate;
+}
+.star:nth-child(2n) { animation-duration: 3.1s; animation-delay: -1.2s; }
+.star:nth-child(3n) { animation-duration: 5.4s; animation-delay: -2.4s; }
+.star:nth-child(5n) { animation-duration: 3.8s; animation-delay: -0.7s; }
+
+@keyframes twinkle {
+  0% { opacity: 0.28; transform: scale(0.85); }
+  100% { opacity: 0.96; transform: scale(1.15); }
+}
+
+.win-flicker {
+  animation: windowGlow 6.5s ease-in-out infinite alternate;
+}
+.win-flicker-b {
+  animation: windowGlow 8.2s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes windowGlow {
+  0%, 72% { opacity: 0.72; }
+  84% { opacity: 0.35; }
+  100% { opacity: 0.85; }
+}
+
+/* Station Visual States (locked / active / milestone) */
+.station-group {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  transition: opacity 280ms ease;
+}
+
+.station-group[data-state="locked"] {
+  opacity: 0.34;
+}
+
+.station-group[data-state="locked"] .steam-curl,
+.station-group[data-state="locked"] .oven-fire,
+.station-group[data-state="locked"] .vitrine-sheen,
+.station-group[data-state="locked"] .kunefe-glow,
+.station-group[data-state="locked"] .station-active-light {
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+.station-group .lock-hint {
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.station-group[data-state="locked"] .lock-hint {
+  opacity: 0.92;
+}
+
+.station-group.is-pulsing {
+  animation: stationPulse 230ms cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.station-group.is-milestone-flash .milestone-ring {
+  animation: milestoneFlash 520ms ease-out;
+}
+
+#station-cay.is-pouring {
+  animation: semaverBounce 220ms cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+#station-cay.is-pouring .tea-stream {
+  animation: pourFlash 190ms ease-out;
+}
+
+.tea-stream {
+  opacity: 0;
+}
+
+.milestone-ring {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+}
+
+@keyframes semaverBounce {
+  0%   { transform: scale(1, 1); }
+  32%  { transform: scale(1.06, 0.92); }
+  66%  { transform: scale(0.97, 1.04); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes pourFlash {
+  0%   { opacity: 0; }
+  20%  { opacity: 0.96; }
+  75%  { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+@keyframes stationPulse {
+  0%   { transform: scale(1, 1); }
+  45%  { transform: scale(1.045, 0.965); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes milestoneFlash {
+  0%   { opacity: 0.95; transform: scale(0.75); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+
+/* Steam Curls */
+.steam-curl {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  opacity: 0;
+  animation: steamRise 2.8s ease-out infinite;
+}
+.steam-curl.s2 { animation-delay: -0.95s; animation-duration: 3.1s; }
+.steam-curl.s3 { animation-delay: -1.85s; animation-duration: 2.6s; }
+
+@keyframes steamRise {
+  0%   { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.8); }
+  28%  { opacity: 0.62; }
+  72%  { opacity: 0.34; }
+  100% { opacity: 0; transform: translate3d(3px, -18px, 0) scale(1.25); }
+}
+
+/* Oven Fire & Künefe Shimmer */
+.oven-fire {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: fireFlicker 1.9s ease-in-out infinite alternate;
+}
+.oven-fire.f2 {
+  animation-duration: 1.35s;
+  animation-delay: -0.4s;
+}
+
+@keyframes fireFlicker {
+  0%   { opacity: 0.72; transform: scale(0.94, 0.92); }
+  50%  { opacity: 1;    transform: scale(1.04, 1.06); }
+  100% { opacity: 0.8;  transform: scale(0.98, 0.96); }
+}
+
+.kunefe-glow {
+  animation: burnerPulse 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes burnerPulse {
+  0%   { opacity: 0.48; }
+  100% { opacity: 0.92; }
+}
+
+.vitrine-sheen {
+  animation: sheenSweep 5.6s ease-in-out infinite;
+}
+
+@keyframes sheenSweep {
+  0%, 62% { opacity: 0; transform: translateX(-28px); }
+  74%     { opacity: 0.48; }
+  90%     { opacity: 0; transform: translateX(34px); }
+  100%    { opacity: 0; transform: translateX(34px); }
+}
+
+/* Tiny station cycle progress line on counter front */
+.station-cycle-bar {
+  transform-box: fill-box;
+  transform-origin: left center;
+  transition: transform 100ms linear;
+}
+.station-cycle-bar.is-seri {
+  fill: #ffcf6e;
+  animation: seriGlow 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes seriGlow {
+  0%   { opacity: 0.65; }
+  100% { opacity: 1; }
+}
+
+/* Staff Layer (progressive: Çırak Lv.1 / Garson Lv.25 / Baş Usta Lv.50) */
+.staff-member {
+  opacity: 0;
+  transition: opacity 380ms ease;
+}
+
+.staff-member.is-active {
+  opacity: 1;
+}
+
+.staff-anim {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.staff-cirak.is-active .staff-anim {
+  animation: staffBob 3.6s ease-in-out infinite;
+}
+.staff-garson.is-active .staff-anim {
+  animation: garsonGlide 6.8s ease-in-out infinite;
+}
+.staff-usta.is-active .staff-anim {
+  animation: staffBob 4.4s ease-in-out infinite reverse;
+}
+
+@keyframes staffBob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-2.2px); }
+}
+
+@keyframes garsonGlide {
+  0%, 100% { transform: translateX(-40px); }
+  45%, 55% { transform: translateX(40px); }
+}
+
+/* Cumulative Progressive Decor Layers */
+.decor-item {
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+.decor-item.is-visible {
+  opacity: 1;
+}
+
+.lantern-halo {
+  animation: lanternBreath 3.2s ease-in-out infinite alternate;
+}
+
+@keyframes lanternBreath {
+  0%   { opacity: 0.34; }
+  100% { opacity: 0.62; }
+}
+
+.festoon-bulb {
+  animation: bulbWarm 2.8s ease-in-out infinite alternate;
+}
+.festoon-bulb:nth-child(2n) { animation-delay: -1.4s; animation-duration: 3.4s; }
+
+@keyframes bulbWarm {
+  0%   { opacity: 0.72; }
+  100% { opacity: 1; }
+}
+
+/* Pooled Customers (max 8) */
+.customer {
+  visibility: hidden;
+  will-change: transform;
+}
+.customer.is-active {
+  visibility: visible;
+}
+
+.customer-body {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.customer.is-walking .customer-body {
+  animation: custWalkBob 0.34s ease-in-out infinite alternate;
+}
+
+.customer.is-waiting .customer-body {
+  animation: custIdleBob 1.8s ease-in-out infinite alternate;
+}
+
+.customer.is-served .customer-body {
+  animation: custHappyHop 0.32s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+@keyframes custWalkBob {
+  0%   { transform: translateY(0); }
+  100% { transform: translateY(-2.6px); }
+}
+
+@keyframes custIdleBob {
+  0%   { transform: translateY(0); }
+  100% { transform: translateY(-1px); }
+}
+
+@keyframes custHappyHop {
+  0%   { transform: translateY(0) scale(1); }
+  45%  { transform: translateY(-7px) scale(1.06, 0.96); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.order-bubble {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.order-bubble-inner {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  transition: transform 160ms ease;
+  transform: scale(0.75);
+}
+
+.customer.is-waiting .order-bubble,
+.customer.is-served .order-bubble {
+  opacity: 1;
+}
+
+.customer.is-waiting .order-bubble-inner,
+.customer.is-served .order-bubble-inner {
+  transform: scale(1);
+}
+
+.order-check {
+  opacity: 0;
+}
+.customer.is-served .order-item-icon {
+  opacity: 0;
+}
+.customer.is-served .order-check {
+  opacity: 1;
+}
+
+/* HTML Interactive Hotspots Overlay */
+.scene-hotspots {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.tap-semaver {
+  position: absolute;
+  left: 3%;
+  top: 40%;
+  width: 44%;
+  height: 46%;
+  border-radius: 16px;
+  pointer-events: auto;
+  touch-action: none;
+  background: transparent;
+}
+
+.tap-semaver:active {
+  background: radial-gradient(circle at 46% 58%, rgba(255, 207, 110, 0.14), transparent 68%);
+}
+
+/* First-time gentle tap cue chip (open sky above shop, never overlaps signboard) */
+.pour-hint {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(14, 23, 48, 0.92);
+  border: 1px solid var(--border-gold);
+  color: var(--amber-bright);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transition: opacity 280ms ease, transform 280ms ease;
+  animation: hintFloat 2.2s ease-in-out infinite;
+}
+
+.pour-hint.is-hidden {
+  opacity: 0;
+  transform: translateY(-6px);
+  animation: none;
+}
+
+@keyframes hintFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+
+/* Compact Sıcak Dem combo multiplier badge (lower-left clear of overlays & semaver) */
+.combo-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(14, 23, 48, 0.92);
+  border: 1px solid var(--border-gold);
+  color: var(--amber-bright);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 10px rgba(6, 11, 26, 0.55);
+}
+
+/* Clickable Event Sprite (Golden Simit & Komşu İkramı) — >= 54×54px stable hit target */
+.golden-simit {
+  position: absolute;
+  top: 12px;
+  right: 70px;
+  width: 64px;
+  height: 64px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: manipulation;
+  contain: layout style;
+  background: radial-gradient(circle, rgba(255, 207, 110, 0.36) 0%, rgba(245, 166, 35, 0.14) 50%, transparent 74%);
+  transition: transform 90ms ease-out;
+}
+
+.golden-simit .event-visual {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: goldenBob 2.8s ease-in-out infinite;
+}
+
+.golden-simit[data-event-id="komsu_ikrami"] {
+  background: radial-gradient(circle, rgba(110, 231, 183, 0.35) 0%, rgba(52, 211, 153, 0.14) 52%, transparent 76%);
+}
+
+.golden-simit .event-icon-tray {
+  display: none;
+}
+.golden-simit[data-event-id="komsu_ikrami"] .event-icon-simit {
+  display: none;
+}
+.golden-simit[data-event-id="komsu_ikrami"] .event-icon-tray {
+  display: block;
+}
+
+.golden-simit:active {
+  transform: scale(0.92);
+}
+
+.golden-simit .event-rays {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 68px;
+  height: 68px;
+  pointer-events: none;
+  animation: raysSpin 8s linear infinite;
+}
+
+.golden-simit .event-ring {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 60px;
+  height: 60px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.golden-simit .event-icon {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+}
+
+@keyframes goldenBob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(0, -4px, 0); }
+}
+
+@keyframes raysSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* Pooled Effects Layer (floaters, particles, ripples) */
+.scene-fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fx-floater {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--amber-bright);
+  text-shadow: 0 2px 6px rgba(6, 11, 26, 0.92), 0 0 2px rgba(6, 11, 26, 0.95);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate3d(-999px, -999px, 0);
+  will-change: transform, opacity;
+}
+
+.fx-floater.is-golden {
+  font-size: 16px;
+  color: #fde68a;
+}
+
+.fx-floater.is-mint {
+  color: var(--text-positive);
+}
+
+.fx-floater.is-playing {
+  animation: fxFloatUp 920ms cubic-bezier(0.16, 0.84, 0.44, 1) forwards;
+}
+
+@keyframes fxFloatUp {
+  0%   { opacity: 0; transform: translate3d(var(--fx-x), var(--fx-y), 0) scale(0.8); }
+  14%  { opacity: 1; transform: translate3d(var(--fx-x), calc(var(--fx-y) - 10px), 0) scale(1.06); }
+  58%  { opacity: 1; transform: translate3d(calc(var(--fx-x) + var(--fx-dx, 0px)), calc(var(--fx-y) - 36px), 0) scale(1.02); }
+  100% { opacity: 0; transform: translate3d(calc(var(--fx-x) + var(--fx-dx, 0px)), calc(var(--fx-y) - 56px), 0) scale(0.92); }
+}
+
+.fx-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber-bright);
+  opacity: 0;
+  transform: translate3d(-999px, -999px, 0);
+  will-change: transform, opacity;
+}
+
+.fx-particle.is-playing {
+  animation: fxParticleBurst 620ms cubic-bezier(0.18, 0.72, 0.3, 1) forwards;
+}
+
+@keyframes fxParticleBurst {
+  0%   { opacity: 0.95; transform: translate3d(var(--px), var(--py), 0) scale(1); }
+  100% { opacity: 0;    transform: translate3d(calc(var(--px) + var(--pdx)), calc(var(--py) + var(--pdy)), 0) scale(0.15); }
+}
+
+.fx-ripple {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  border: 2px solid var(--amber-bright);
+  opacity: 0;
+  transform: translate3d(-999px, -999px, 0) scale(0.3);
+  will-change: transform, opacity;
+}
+
+.fx-ripple.is-playing {
+  animation: fxRippleOut 380ms ease-out forwards;
+}
+
+@keyframes fxRippleOut {
+  0%   { opacity: 0.62; transform: translate3d(var(--rx), var(--ry), 0) scale(0.3); }
+  100% { opacity: 0;    transform: translate3d(var(--rx), var(--ry), 0) scale(2.15); }
+}
+
+/* Active Event Banner (top-left overlay inside scene sky — zero layout shift) */
+.scene-overlays {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.event-banner {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 8px);
+  padding: 5px 10px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(159, 18, 57, 0.94); /* WCAG 7.52:1 w/ cream */
+  border: 1px solid rgba(255, 207, 110, 0.55);
+  color: var(--cream-baked);
+  font-size: 11px;
+  font-weight: 700;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(6, 11, 26, 0.55);
+}
+
+.shop-scene.has-event-sprite .event-banner,
+.event-banner.has-event-sprite {
+  max-width: calc(100% - 144px);
+}
+
+.event-banner.is-warm {
+  background: rgba(146, 64, 14, 0.95);
+}
+
+.event-banner.is-mint {
+  background: rgba(6, 95, 70, 0.95);
+}
+
+.event-banner-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.event-banner-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--amber-bright);
+  transform-origin: left center;
+  transform: scaleX(var(--event-ratio, 1));
+  transition: transform 150ms linear;
+}
+
+/* Reduced Motion Safeguard */
+@media (prefers-reduced-motion: reduce) {
+  .star,
+  .win-flicker,
+  .win-flicker-b,
+  .steam-curl,
+  .oven-fire,
+  .kunefe-glow,
+  .vitrine-sheen,
+  .lantern-halo,
+  .festoon-bulb,
+  .staff-member,
+  .staff-anim,
+  .customer-body,
+  .pour-hint,
+  .golden-simit,
+  .golden-simit .event-visual,
+  .golden-simit .event-rays,
+  .station-cycle-bar.is-seri {
+    animation: none !important;
+  }
+}
