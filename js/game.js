@@ -696,11 +696,73 @@
       return best;
     }
 
-    function runCarrier(a, stationIds, preferExpress, sp) {
+    function computeDemand() {
+      const mainNeed = Object.create(null);
+      const expNeed = Object.create(null);
+      const inTransitMain = Object.create(null);
+      const inTransitExp = Object.create(null);
+      const inTransitAny = Object.create(null);
+
+      // Count items already being carried by other staff so everyone doesn't chase the same tray
+      staffActors.forEach((s) => {
+        s.stack.forEach((pid) => {
+          inTransitAny[pid] = (inTransitAny[pid] || 0) + 1;
+          if (s.mode === 'deliver') {
+            if (s.dropToExpress && state.unlocked.zones[3]) inTransitExp[pid] = (inTransitExp[pid] || 0) + 1;
+            else inTransitMain[pid] = (inTransitMain[pid] || 0) + 1;
+          }
+        });
+      });
+
+      const mainQueue = customers
+        .filter((c) => c.state === 'queuing' || c.state === 'to_queue')
+        .sort((x, y) => (x.state === 'queuing' ? 0 : 1) - (y.state === 'queuing' ? 0 : 1) || x.queueSlot - y.queueSlot);
+      mainQueue.forEach((c) => {
+        mainNeed[c.orderProduct] = (mainNeed[c.orderProduct] || 0) + c.orderQty;
+      });
+
+      const expQueue = state.unlocked.zones[3]
+        ? customers
+            .filter((c) => c.state === 'exp_queuing' || c.state === 'to_exp_queue')
+            .sort((x, y) => (x.state === 'exp_queuing' ? 0 : 1) - (y.state === 'exp_queuing' ? 0 : 1) || x.queueSlot - y.queueSlot)
+        : [];
+      expQueue.forEach((c) => {
+        expNeed[c.orderProduct] = (expNeed[c.orderProduct] || 0) + c.orderQty;
+      });
+
+      const frontMain = mainQueue.find((c) => (mainStock[c.orderProduct] || 0) < c.orderQty) || null;
+      const frontExp = expQueue.find((c) => (expressStock[c.orderProduct] || 0) < c.orderQty) || null;
+
+      const deficitMain = Object.create(null);
+      const deficitExp = Object.create(null);
+      let totalDeficit = 0;
+      Object.keys(config.PRODUCTS).forEach((pid) => {
+        const dm = Math.max(0, (mainNeed[pid] || 0) - (mainStock[pid] || 0) - (inTransitMain[pid] || 0));
+        const de = Math.max(0, (expNeed[pid] || 0) - (expressStock[pid] || 0) - (inTransitExp[pid] || 0));
+        deficitMain[pid] = dm;
+        deficitExp[pid] = de;
+        totalDeficit += dm + de;
+      });
+
+      return {
+        mainNeed,
+        expNeed,
+        deficitMain,
+        deficitExp,
+        frontMain,
+        frontExp,
+        totalDeficit,
+        inTransitAny,
+      };
+    }
+
+    function runCarrier(a, stationIds, preferExpress, sp, demandOnly) {
       if (a.stack.length === 0) {
         a.mode = 'pickup';
         a.dropToExpress = null;
       }
+
+      const demand = computeDemand();
 
       if (a.mode !== 'deliver') {
         const candidateIds = Object.keys(config.STATIONS).filter((sid) => {
@@ -708,17 +770,54 @@
           return !stationIds || stationIds.includes(sid);
         });
         let bestStation = null;
-        let lowestStock = Infinity;
+        let bestScore = -Infinity;
+        let bestIsUrgent = false;
+        let bestUrgentNeed = 0;
+
         candidateIds.forEach((sid) => {
           const st = config.STATIONS[sid];
           if ((stationTrays[sid] || 0) <= 0) return;
           if (a.stack.length > 0 && a.stack[0] !== st.product) return;
-          const sc = preferExpress && state.unlocked.zones[3]
-            ? (expressStock[st.product] || 0)
-            : (mainStock[st.product] || 0) + (state.unlocked.zones[3] ? (expressStock[st.product] || 0) : 0);
-          if (sc < lowestStock) {
-            lowestStock = sc;
+
+          const pid = st.product;
+          const dm = demand.deficitMain[pid] || 0;
+          const de = demand.deficitExp[pid] || 0;
+          const totalDef = dm + de;
+          const isMainFront = Boolean(demand.frontMain && demand.frontMain.orderProduct === pid);
+          const isExpFront = Boolean(demand.frontExp && demand.frontExp.orderProduct === pid);
+
+          // In demand-only mode (idle waiters helping out), only chase products customers actually want!
+          if (demandOnly && totalDef <= 0 && !isMainFront && !isExpFront) return;
+
+          let score = 0;
+          let urgentNeed = 0;
+          let isUrgent = false;
+          if (preferExpress && isExpFront && de > 0) {
+            score = 1200 + de * 40;
+            isUrgent = true;
+            urgentNeed = de;
+          } else if (!preferExpress && isMainFront && dm > 0) {
+            score = 1200 + dm * 40;
+            isUrgent = true;
+            urgentNeed = dm;
+          } else if ((isMainFront && dm > 0) || (isExpFront && de > 0)) {
+            score = 950 + Math.max(dm, de) * 40;
+            isUrgent = true;
+            urgentNeed = Math.max(dm, de);
+          } else if (totalDef > 0) {
+            score = 200 + totalDef * 50;
+          } else {
+            const curStock = preferExpress && state.unlocked.zones[3]
+              ? (expressStock[pid] || 0)
+              : (mainStock[pid] || 0) + (state.unlocked.zones[3] ? (expressStock[pid] || 0) : 0);
+            score = 20 - curStock;
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
             bestStation = st;
+            bestIsUrgent = isUrgent;
+            bestUrgentNeed = urgentNeed;
           }
         });
 
@@ -728,7 +827,8 @@
             a.stack.push(bestStation.product);
             world3d.syncCarryStack(a.view.carryGroup, a.stack);
             a.cd = 0.14;
-            if (a.stack.length >= sCap || (stationTrays[bestStation.id] || 0) <= 0) {
+            const urgentDone = demandOnly && bestIsUrgent && a.stack.length >= Math.max(1, bestUrgentNeed);
+            if (a.stack.length >= sCap || (stationTrays[bestStation.id] || 0) <= 0 || urgentDone) {
               a.mode = 'deliver';
               a.dropToExpress = null;
             }
@@ -744,17 +844,34 @@
         }
       }
 
-      // Delivering mode: commit to ONE counter and empty the entire stack before picking up again!
+      // Delivering mode: lock counter target based on real customer queue demand & empty full stack!
       if (a.stack.length > 0) {
         if (a.dropToExpress === null || a.dropToExpress === undefined) {
-          const prod = a.stack[a.stack.length - 1];
-          a.dropToExpress = Boolean(
-            state.unlocked.zones[3] && (
-              preferExpress
-                ? (expressStock[prod] || 0) <= (mainStock[prod] || 0) + 4
-                : (expressStock[prod] || 0) < (mainStock[prod] || 0)
-            )
-          );
+          const prod = a.stack[0];
+          if (!state.unlocked.zones[3]) {
+            a.dropToExpress = false;
+          } else {
+            const frontMainNeeds = Boolean(demand.frontMain && demand.frontMain.orderProduct === prod && (demand.deficitMain[prod] || 0) > 0);
+            const frontExpNeeds = Boolean(demand.frontExp && demand.frontExp.orderProduct === prod && (demand.deficitExp[prod] || 0) > 0);
+            const dm = demand.deficitMain[prod] || 0;
+            const de = demand.deficitExp[prod] || 0;
+
+            if (frontExpNeeds && !frontMainNeeds) {
+              a.dropToExpress = true;
+            } else if (frontMainNeeds && !frontExpNeeds) {
+              a.dropToExpress = false;
+            } else if (de > dm) {
+              a.dropToExpress = true;
+            } else if (dm > de) {
+              a.dropToExpress = false;
+            } else {
+              a.dropToExpress = Boolean(
+                preferExpress
+                  ? (expressStock[prod] || 0) <= (mainStock[prod] || 0) + 4
+                  : (expressStock[prod] || 0) < (mainStock[prod] || 0)
+              );
+            }
+          }
         }
         const toExpress = Boolean(state.unlocked.zones[3] && a.dropToExpress);
         const dropTarget = toExpress ? config.EXPRESS_COUNTER : config.MAIN_COUNTER;
@@ -789,27 +906,27 @@
 
       if (a.id === 'cirak') {
         a.targetTableId = null;
-        if (!runCarrier(a, ['simit_oven', 'pogaca_oven', 'semaver'], false, sp)) {
+        if (!runCarrier(a, ['simit_oven', 'pogaca_oven', 'semaver'], false, sp, false)) {
           steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
         }
       } else if (a.id === 'cirak2') {
         a.targetTableId = null;
-        if (!runCarrier(a, ['simit_oven', 'pogaca_oven', 'semaver', 'borek_oven'], false, sp)) {
+        if (!runCarrier(a, ['simit_oven', 'pogaca_oven', 'semaver', 'borek_oven'], false, sp, false)) {
           steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
         }
       } else if (a.id === 'cayci') {
         a.targetTableId = null;
-        if (!runCarrier(a, ['semaver', 'pogaca_oven'], false, sp)) {
+        if (!runCarrier(a, ['semaver', 'pogaca_oven'], false, sp, false)) {
           steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
         }
       } else if (a.id === 'usta') {
         a.targetTableId = null;
-        if (!runCarrier(a, ['borek_oven', 'kunefe_hearth', 'simit_oven'], false, sp)) {
+        if (!runCarrier(a, ['borek_oven', 'kunefe_hearth', 'simit_oven'], false, sp, false)) {
           steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
         }
       } else if (a.id === 'komi') {
         a.targetTableId = null;
-        if (!runCarrier(a, null, true, sp)) {
+        if (!runCarrier(a, null, true, sp, false)) {
           steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
         }
       } else if (a.id === 'garson' || a.id === 'garson2' || a.id === 'garson3' || a.id === 'garson4') {
@@ -835,8 +952,10 @@
           }
         } else {
           a.targetTableId = null;
-          // Head waiter (Baş Garson Şef) also helps carry high-value dishes when tables are spotless!
-          if (a.id === 'garson4' && runCarrier(a, ['kunefe_hearth', 'borek_oven', 'semaver', 'simit_oven'], false, sp)) {
+          // Waiters actively fulfill unmet customer orders whenever tables are clean!
+          // Head waiter (Baş Garson Şef) also proactively stocks high-value dishes when caught up.
+          const demandOnly = a.id !== 'garson4';
+          if (runCarrier(a, null, false, sp, demandOnly)) {
             // handled by runCarrier
           } else {
             steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
