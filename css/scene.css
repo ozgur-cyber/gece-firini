@@ -1,189 +1,55 @@
-/* Gece Açık Mahalle Fırını v2 — Live Scene, Lighting, Steam & Non-Overlapping Floaters */
+/* Gece Açık Mahalle Fırını v3 — Spacious 2.5D Live Canvas Scene (52%+ viewport) */
 
 .shop-scene {
-  --scene-sky-top: #0b132b;
-  --scene-sky-horizon: #1a2744;
   position: relative;
-  flex: 0 0 232px;
+  flex: 0 0 52%;
+  min-height: 290px;
+  max-height: 456px;
   width: 100%;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--scene-sky-top) 0%, #121f3d 62%, var(--scene-sky-horizon) 100%);
-  border-bottom: 1px solid rgba(255, 207, 110, 0.24);
+  background: #140c06;
+  border-bottom: 1.5px solid rgba(255, 207, 110, 0.28);
   touch-action: manipulation;
 }
 
-@media (max-height: 700px) {
-  .shop-scene {
-    flex-basis: 204px;
-  }
-}
-
-.scene-svg {
+.scene-canvas {
   display: block;
   width: 100%;
   height: 100%;
-}
-
-/* Soft twinkle stars */
-.star {
-  animation: starTwinkle 3.4s ease-in-out infinite alternate;
-}
-.star.s2 { animation-delay: 0.9s; animation-duration: 4.1s; }
-.star.s3 { animation-delay: 1.8s; animation-duration: 2.9s; }
-
-@keyframes starTwinkle {
-  from { opacity: 0.3; }
-  to   { opacity: 0.95; }
-}
-
-/* Warm light beams & steam */
-.steam-path {
-  fill: none;
-  stroke: rgba(255, 247, 230, 0.52);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  animation: steamDrift 2.8s ease-in-out infinite;
-}
-.steam-path.d2 { animation-delay: 0.9s; opacity: 0.7; }
-.steam-path.d3 { animation-delay: 1.7s; opacity: 0.6; }
-
-@keyframes steamDrift {
-  0%   { opacity: 0; transform: translateY(5px); }
-  35%  { opacity: 0.68; }
-  100% { opacity: 0; transform: translateY(-16px) translateX(2px); }
-}
-
-/* Semaver tap squash */
-#station-cay {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-}
-#station-cay.is-tapped {
-  animation: tapPop 220ms ease-out;
-}
-@keyframes tapPop {
-  0%   { transform: scale(1, 1); }
-  40%  { transform: scale(1.07, 0.93); }
-  100% { transform: scale(1, 1); }
-}
-
-/* Locked station dimming */
-#station-simit,
-#station-borek,
-#station-kunefe {
-  transition: opacity 280ms ease;
-}
-.shop-scene:not(.open-simit) #station-simit,
-.shop-scene:not(.open-pogaca) #station-borek,
-.shop-scene:not(.open-kunefe) #station-kunefe {
-  opacity: 0.38;
-}
-
-/* Oven ember glow */
-#oven-ember-glow {
-  transition: opacity 280ms ease;
-}
-.shop-scene.oven-hot #oven-ember-glow {
-  animation: ovenPulse 0.9s ease-in-out infinite alternate;
-}
-@keyframes ovenPulse {
-  from { filter: brightness(1.05); }
-  to   { filter: brightness(1.5); }
-}
-
-/* Equipment decor visibility */
-.equip-cift-demlik,
-.equip-soguk-dolap,
-.equip-kahvalti,
-.equip-pos,
-.equip-neon-ring {
-  opacity: 0;
-  transition: opacity 320ms ease;
-}
-.shop-scene.has-cift-demlik .equip-cift-demlik,
-.shop-scene.has-soguk-dolap .equip-soguk-dolap,
-.shop-scene.has-kahvalti .equip-kahvalti,
-.shop-scene.has-pos .equip-pos,
-.shop-scene.has-tabela-isigi .equip-neon-ring {
-  opacity: 1;
-}
-
-.shop-scene.has-tas-firin #oven-arch {
-  fill: #6b3b24;
-  stroke: #fbbf24;
-}
-
-/* Customers */
-.customer {
-  transition: opacity 220ms ease;
-}
-.customer .cust-body {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: walkBob 0.55s ease-in-out infinite alternate;
-}
-.customer.is-waiting .cust-body {
-  animation: none;
-}
-.customer.is-happy {
-  opacity: 0.95;
-}
-.customer.is-angry {
-  opacity: 0.72;
-  filter: saturate(0.6);
-}
-@keyframes walkBob {
-  from { transform: translateY(0); }
-  to   { transform: translateY(-2.4px); }
-}
-
-/* Power outage overlay */
-.power-outage-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: radial-gradient(circle at 22% 58%, rgba(255, 196, 86, 0.14) 0%, rgba(4, 7, 18, 0.74) 44%, rgba(2, 5, 14, 0.86) 100%);
-  pointer-events: none;
-}
-
-/* Interactive semaver hit zone */
-.tap-semaver {
-  position: absolute;
-  left: 4%;
-  top: 40%;
-  width: 34%;
-  height: 48%;
-  border-radius: 16px;
-  z-index: 5;
   touch-action: manipulation;
-  background: transparent;
-}
-.tap-semaver:active {
-  background: radial-gradient(circle at 50% 60%, rgba(255, 207, 110, 0.18), transparent 72%);
 }
 
-/* Subtle first-tap cue */
-.pour-hint {
+.phase-pill {
   position: absolute;
-  left: 10px;
-  top: 10px;
-  z-index: 6;
-  padding: 5px 10px;
+  left: 8px;
+  bottom: 7px;
+  z-index: 5;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(14, 23, 48, 0.92);
-  border: 1px solid var(--border-gold);
+  background: rgba(10, 17, 36, 0.86);
+  border: 1px solid rgba(255, 207, 110, 0.3);
   color: var(--amber-bright);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   pointer-events: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  transition: opacity 240ms ease;
-}
-.pour-hint.is-hidden {
-  opacity: 0;
 }
 
-/* Active event banner */
+.seat-pill {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  z-index: 5;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 17, 36, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .event-banner {
   position: absolute;
   top: 8px;
@@ -191,24 +57,25 @@
   transform: translateX(-50%);
   z-index: 8;
   width: calc(100% - 20px);
-  max-width: 340px;
+  max-width: 344px;
   padding: 6px 10px 8px;
   border-radius: 10px;
-  background: rgba(15, 23, 42, 0.95);
+  background: rgba(15, 23, 42, 0.94);
   border: 1px solid var(--amber-main);
   color: var(--cream-baked);
   font-size: 11.5px;
   font-weight: 700;
   text-align: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
   overflow: hidden;
   pointer-events: auto;
 }
+
 .event-banner.is-clickable {
   border-color: #fb7185;
   background: rgba(76, 15, 36, 0.95);
-  cursor: pointer;
 }
+
 .event-banner-bar {
   position: absolute;
   left: 0;
@@ -217,68 +84,4 @@
   width: 100%;
   transform-origin: left center;
   background: linear-gradient(90deg, #f5a623, #ffcf6e);
-}
-
-/* STRICT MAX 4 non-overlapping floating text pills */
-.scene-fx-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 7;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.scene-floater {
-  position: absolute;
-  transform: translate(-50%, 0);
-  opacity: 0;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-}
-.scene-floater.sale {
-  color: #ffe29a;
-  background: rgba(14, 23, 48, 0.72);
-  border: 1px solid rgba(255, 207, 110, 0.35);
-}
-.scene-floater.tip {
-  color: #86efac;
-  background: rgba(6, 46, 32, 0.82);
-  border: 1px solid rgba(110, 231, 183, 0.45);
-}
-.scene-floater.warn {
-  color: #fda4af;
-  background: rgba(76, 15, 36, 0.88);
-  border: 1px solid rgba(251, 113, 133, 0.55);
-}
-.scene-floater.is-active {
-  animation: floaterClean 860ms cubic-bezier(0.22, 0.8, 0.3, 1) forwards;
-}
-
-@keyframes floaterClean {
-  0%   { opacity: 0; transform: translate(-50%, 4px) scale(0.92); }
-  18%  { opacity: 1; transform: translate(-50%, -4px) scale(1); }
-  75%  { opacity: 0.95; transform: translate(-50%, -22px) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -32px) scale(0.94); }
-}
-
-/* Phase strip at bottom of scene */
-.phase-pill {
-  position: absolute;
-  right: 8px;
-  bottom: 7px;
-  z-index: 6;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(10, 17, 36, 0.82);
-  border: 1px solid rgba(148, 163, 184, 0.3);
-  color: var(--text-secondary);
-  font-size: 10.5px;
-  font-weight: 700;
-  pointer-events: none;
 }

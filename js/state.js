@@ -19,13 +19,14 @@
     const wholesalePrices = Object.create(null);
     const wholesaleTrends = Object.create(null);
     const staff = Object.create(null);
-    const upgrades = Object.create(null);
+    const tables = Object.create(null);
+    const decor = Object.create(null);
     const claimedQuests = Object.create(null);
 
     config.STATIONS.forEach((s) => {
-      levels[s.id] = s.id === 'cay' ? 1 : 0;
+      levels[s.id] = s.id === 'cay' || s.id === 'simit' ? 1 : 0;
       prices[s.id] = s.basePrice;
-      heat[s.id] = 28;
+      heat[s.id] = 30;
     });
 
     config.MATERIALS.forEach((m) => {
@@ -38,17 +39,27 @@
       staff[p.id] = { hired: false, fatigue: 0, resting: false };
     });
 
+    config.TABLES.forEach((t, idx) => {
+      tables[t.id] = {
+        unlocked: idx === 0, // Başlangıçta 2 kişilik dış mekân masası açık!
+        dirty: false,
+        dirtyPlates: 0,
+        tipsPending: 0,
+      };
+    });
+
     const state = {
-      schemaVersion: 2,
-      cash: 320,
+      schemaVersion: 3,
+      cash: 420,
       day: 1,
-      dayTimeSec: 0, // 0..180 (20:00..06:00)
-      reputation: 3.4, // 1.0..5.0
-      debtDays: 0, // 1 = uyarı, 2 = iflas
+      dayTimeSec: 0,
+      reputation: 3.6,
+      debtDays: 0,
       branchIndex,
       totalPrestiges,
       runEarned: 0,
       lifetimeEarned,
+      furnitureTier: 1, // 1: Plastik tabure, 2: Ahşap sandalye, 3: Minderli loca
       levels,
       prices,
       heat,
@@ -56,32 +67,32 @@
       wholesalePrices,
       wholesaleTrends,
       staff,
-      upgrades,
+      tables,
+      decor,
       claimedQuests,
       paused: false,
-      dayReport: null, // Gün sonu özeti
+      dayReport: null,
       today: {
         revenue: 0,
-        sales: 0,
+        served: 0,
+        takeaway: 0,
+        dineIn: 0,
         tips: 0,
         stockSpent: 0,
         burnedCount: 0,
         burnedLoss: 0,
         angryLeft: 0,
-        happyServed: 0,
-        eventBonus: 0,
         eventPenalty: 0,
+        eventBonus: 0,
       },
       stats: {
-        totalSales: 0,
+        servedTotal: 0,
+        tablesCleaned: 0,
         daysCompleted: 0,
         burnedTotal: 0,
         angryTotal: 0,
-        bestDayRevenue: 0,
       },
-      settings: {
-        soundMuted: keepMuted,
-      },
+      settings: { soundMuted: keepMuted },
       lastExitAt: now,
     };
 
@@ -91,92 +102,121 @@
 
   function resetToday(state) {
     state.today = {
-      revenue: 0,
-      sales: 0,
-      tips: 0,
-      stockSpent: 0,
-      burnedCount: 0,
-      burnedLoss: 0,
-      angryLeft: 0,
-      happyServed: 0,
-      eventBonus: 0,
-      eventPenalty: 0,
+      revenue: 0, served: 0, takeaway: 0, dineIn: 0, tips: 0,
+      stockSpent: 0, burnedCount: 0, burnedLoss: 0, angryLeft: 0,
+      eventPenalty: 0, eventBonus: 0,
     };
   }
 
-  function addRevenue(state, amount, isTip) {
+  function addRevenue(state, amount, tipAmount) {
     const val = Math.round(amount || 0);
     if (val <= 0) return;
     state.cash = Math.round(state.cash + val);
     state.runEarned = Math.round(state.runEarned + val);
     state.lifetimeEarned = Math.round(state.lifetimeEarned + val);
     state.today.revenue += val;
-    if (isTip) state.today.tips += val;
+    if (tipAmount > 0) state.today.tips += Math.round(tipAmount);
   }
 
   function adjustReputation(state, delta) {
-    state.reputation = economy.clamp((state.reputation || 3.4) + delta, 1.0, 5.0);
+    state.reputation = economy.clamp((state.reputation || 3.6) + delta, 1.0, 5.0);
   }
 
   function buyOrUpgradeStation(state, stationId) {
     const cfg = config.STATION_MAP[stationId];
     if (!cfg) return { ok: false };
-    if (cfg.requiresUpgrade && !state.upgrades[cfg.requiresUpgrade]) return { ok: false, reason: 'upgrade' };
-
     const lvl = state.levels[stationId] || 0;
     const cost = economy.getStationUpgradeCost(stationId, lvl);
-    if (state.cash < cost) return { ok: false, reason: 'cash', cost };
-
-    state.cash = Math.round(state.cash - cost);
+    if (state.cash < cost) return { ok: false, cost };
+    state.cash -= cost;
     state.levels[stationId] = lvl + 1;
-    return { ok: true, stationId, level: lvl + 1, cost, unlocked: lvl === 0 };
+    return { ok: true, unlocked: lvl === 0, level: lvl + 1, cost };
   }
 
-  function setStationPrice(state, stationId, newPrice) {
+  function buyTable(state, tableId) {
+    const cfg = config.TABLE_MAP[tableId];
+    const t = state.tables[tableId];
+    if (!cfg || !t || t.unlocked) return { ok: false };
+    if (state.cash < cfg.cost) return { ok: false, cost: cfg.cost };
+    state.cash -= cfg.cost;
+    t.unlocked = true;
+    t.dirty = false;
+    t.dirtyPlates = 0;
+    return { ok: true, tableId, cost: cfg.cost };
+  }
+
+  function upgradeFurniture(state) {
+    const nextIdx = state.furnitureTier; // 1 -> index 1 (tier 2)
+    if (nextIdx >= config.FURNITURE_TIERS.length) return { ok: false };
+    const tierCfg = config.FURNITURE_TIERS[nextIdx];
+    if (state.cash < tierCfg.cost) return { ok: false, cost: tierCfg.cost };
+    state.cash -= tierCfg.cost;
+    state.furnitureTier = tierCfg.tier;
+    return { ok: true, tier: tierCfg };
+  }
+
+  function buyDecor(state, decorId) {
+    const cfg = config.DECOR_MAP[decorId];
+    if (!cfg || state.decor[decorId]) return { ok: false };
+    if (state.cash < cfg.cost) return { ok: false, cost: cfg.cost };
+    state.cash -= cfg.cost;
+    state.decor[decorId] = true;
+    return { ok: true, cfg };
+  }
+
+  function cleanTable(state, tableId) {
+    const t = state.tables[tableId];
+    if (!t || !t.unlocked || !t.dirty) return { ok: false };
+    t.dirty = false;
+    t.dirtyPlates = 0;
+    const tip = t.tipsPending || 0;
+    t.tipsPending = 0;
+    state.stats.tablesCleaned += 1;
+    if (tip > 0) addRevenue(state, tip, tip);
+    adjustReputation(state, 0.02);
+    return { ok: true, tip };
+  }
+
+  function setStationPrice(state, stationId, price) {
     const cfg = config.STATION_MAP[stationId];
     if (!cfg) return false;
-    const clamped = Math.round(economy.clamp(newPrice, cfg.minPrice, cfg.maxPrice));
-    state.prices[stationId] = clamped;
+    state.prices[stationId] = Math.round(economy.clamp(price, cfg.minPrice, cfg.maxPrice));
     return true;
   }
 
   function coolStation(state, stationId, amount) {
     const cfg = config.STATION_MAP[stationId];
     if (!cfg || !cfg.hasHeat) return false;
-    const cur = state.heat[stationId] || 0;
-    state.heat[stationId] = Math.max(20, cur - (amount || 26));
+    state.heat[stationId] = Math.max(22, (state.heat[stationId] || 30) - (amount || 28));
     return true;
   }
 
   function buyStock(state, matId, qty) {
-    const mat = config.MATERIAL_MAP[matId];
-    if (!mat) return { ok: false };
+    const m = config.MATERIAL_MAP[matId];
+    if (!m) return { ok: false };
     const maxCap = economy.getMaxStock(state, matId);
-    const cur = state.stock[matId] || 0;
-    const space = Math.max(0, maxCap - cur);
+    const space = Math.max(0, maxCap - (state.stock[matId] || 0));
     const buyQty = Math.min(space, Math.max(0, Math.floor(qty)));
-    if (buyQty <= 0) return { ok: false, reason: 'full' };
-
-    const unitPrice = state.wholesalePrices[matId] || mat.basePrice;
+    if (buyQty <= 0) return { ok: false };
+    const unitPrice = state.wholesalePrices[matId] || m.basePrice;
     const cost = Math.round(buyQty * unitPrice);
-    if (state.cash < cost) return { ok: false, reason: 'cash', cost };
-
-    state.cash = Math.round(state.cash - cost);
-    state.stock[matId] = cur + buyQty;
+    if (state.cash < cost) return { ok: false, cost };
+    state.cash -= cost;
+    state.stock[matId] += buyQty;
     state.today.stockSpent += cost;
-    return { ok: true, matId, qty: buyQty, cost };
+    return { ok: true, qty: buyQty, cost };
   }
 
   function hireStaff(state, staffId) {
     const cfg = config.STAFF_MAP[staffId];
-    if (!cfg) return { ok: false };
-    const cur = state.staff[staffId];
-    if (cur && cur.hired) return { ok: false, reason: 'hired' };
-    if (state.cash < cfg.hireCost) return { ok: false, reason: 'cash', cost: cfg.hireCost };
-
-    state.cash = Math.round(state.cash - cfg.hireCost);
-    state.staff[staffId] = { hired: true, fatigue: 0, resting: false };
-    return { ok: true, staffId, cost: cfg.hireCost };
+    const s = state.staff[staffId];
+    if (!cfg || !s || s.hired) return { ok: false };
+    if (state.cash < cfg.hireCost) return { ok: false, cost: cfg.hireCost };
+    state.cash -= cfg.hireCost;
+    s.hired = true;
+    s.fatigue = 0;
+    s.resting = false;
+    return { ok: true, cfg };
   }
 
   function toggleStaffRest(state, staffId) {
@@ -186,31 +226,13 @@
     return true;
   }
 
-  function buyUpgrade(state, upgradeId) {
-    const cfg = config.UPGRADE_MAP[upgradeId];
-    if (!cfg) return { ok: false };
-    if (state.upgrades[upgradeId]) return { ok: false, reason: 'owned' };
-    if (state.cash < cfg.cost) return { ok: false, reason: 'cash', cost: cfg.cost };
-
-    state.cash = Math.round(state.cash - cfg.cost);
-    state.upgrades[upgradeId] = true;
-    return { ok: true, upgradeId, cost: cfg.cost, cfg };
-  }
-
   function getQuestMetric(state, metric) {
-    if (metric === 'totalSales') return state.stats.totalSales || 0;
-    if (metric === 'simitLevel') return state.levels.simit || 0;
-    if (metric === 'pogacaLevel') return state.levels.pogaca || 0;
+    if (metric === 'servedTotal') return state.stats.servedTotal || 0;
+    if (metric === 'tablesCleaned') return state.stats.tablesCleaned || 0;
+    if (metric === 'tablesUnlocked') return config.TABLES.filter((t) => state.tables[t.id].unlocked).length;
+    if (metric === 'staffCount') return config.STAFF.filter((p) => state.staff[p.id].hired).length;
+    if (metric === 'furnitureTier') return state.furnitureTier || 1;
     if (metric === 'daysCompleted') return state.stats.daysCompleted || 0;
-    if (metric === 'reputation') return Number((state.reputation || 3.4).toFixed(1));
-    if (metric === 'runEarned') return state.runEarned || 0;
-    if (metric === 'staffCount') {
-      let c = 0;
-      config.STAFF.forEach((p) => {
-        if (state.staff[p.id] && state.staff[p.id].hired) c++;
-      });
-      return c;
-    }
     return 0;
   }
 
@@ -218,55 +240,45 @@
     const q = config.QUESTS.find((x) => x.id === questId);
     if (!q || state.claimedQuests[questId]) return { ok: false };
     if (getQuestMetric(state, q.metric) < q.target) return { ok: false };
-
     state.claimedQuests[questId] = true;
-    addRevenue(state, q.reward, false);
+    addRevenue(state, q.reward, 0);
     return { ok: true, reward: q.reward, quest: q };
   }
 
   function settleEndOfDay(state, activeEvent) {
     const stats = economy.getDerivedStats(state, activeEvent);
-    const expenses = stats.dailyExpenses;
-    const prevCash = state.cash;
-    const netProfit = state.today.revenue - state.today.stockSpent - state.today.burnedLoss - state.today.eventPenalty - expenses.total;
+    const exp = stats.dailyExpenses;
+    state.cash = Math.round(state.cash - exp.total);
+    state.stats.daysCompleted += 1;
 
-    state.cash = Math.round(state.cash - expenses.total);
-    state.stats.daysCompleted = (state.stats.daysCompleted || 0) + 1;
-    if (state.today.revenue > (state.stats.bestDayRevenue || 0)) {
-      state.stats.bestDayRevenue = state.today.revenue;
-    }
-
-    let status = 'ok'; // 'ok' | 'debt_warning' | 'bankrupt'
+    let status = 'ok';
     if (state.cash < 0) {
-      state.debtDays = (state.debtDays || 0) + 1;
+      state.debtDays += 1;
       status = state.debtDays >= 2 ? 'bankrupt' : 'debt_warning';
     } else {
       state.debtDays = 0;
     }
 
-    const report = {
+    state.dayReport = {
       day: state.day,
       revenue: state.today.revenue,
-      sales: state.today.sales,
+      served: state.today.served,
+      dineIn: state.today.dineIn,
+      takeaway: state.today.takeaway,
       tips: state.today.tips,
       stockSpent: state.today.stockSpent,
       burnedCount: state.today.burnedCount,
       burnedLoss: state.today.burnedLoss,
       angryLeft: state.today.angryLeft,
-      happyServed: state.today.happyServed,
-      rent: expenses.rent,
-      energy: expenses.energy,
-      wages: expenses.wages,
-      totalExpenses: expenses.total,
-      netProfit,
-      cashBefore: prevCash,
+      rent: exp.rent,
+      energy: exp.energy,
+      wages: exp.wages,
+      totalExpenses: exp.total,
       cashAfter: state.cash,
       reputation: state.reputation,
       status,
     };
-
-    state.dayReport = report;
-    return report;
+    return state.dayReport;
   }
 
   function startNextDay(state) {
@@ -274,33 +286,26 @@
     state.dayTimeSec = 0;
     state.dayReport = null;
     resetToday(state);
-    // Gece arası personelin biraz dinlenmesi
     config.STAFF.forEach((p) => {
-      if (state.staff[p.id] && state.staff[p.id].hired) {
-        state.staff[p.id].fatigue = Math.max(0, (state.staff[p.id].fatigue || 0) - 35);
+      if (state.staff[p.id].hired) {
+        state.staff[p.id].fatigue = Math.max(0, state.staff[p.id].fatigue - 38);
       }
     });
-    // Fırınların gece arası soğuması
-    config.STATIONS.forEach((s) => {
-      state.heat[s.id] = 26;
-    });
+    config.STATIONS.forEach((s) => { state.heat[s.id] = 28; });
     economy.rollWholesalePrices(state, 1.0);
   }
 
   function restartCurrentDay(state) {
-    // İflas durumunda aynı günü temiz küçük sermaye ile tekrar başlat
-    state.cash = 280;
+    state.cash = 360;
     state.debtDays = 0;
     state.dayTimeSec = 0;
     state.dayReport = null;
-    state.reputation = Math.max(2.6, state.reputation);
+    state.reputation = Math.max(2.8, state.reputation);
     resetToday(state);
     config.MATERIALS.forEach((m) => {
-      state.stock[m.id] = Math.max(state.stock[m.id] || 0, Math.round(m.startStock * 0.65));
+      state.stock[m.id] = Math.max(state.stock[m.id], Math.round(m.startStock * 0.7));
     });
-    config.STATIONS.forEach((s) => {
-      state.heat[s.id] = 26;
-    });
+    config.STATIONS.forEach((s) => { state.heat[s.id] = 28; });
     economy.rollWholesalePrices(state, 0.9);
   }
 
@@ -312,26 +317,25 @@
     const nextBranch = config.BRANCHES[nextIdx];
     const req = nextBranch.requiredEarned;
     return {
-      ready: (state.runEarned || 0) >= req,
+      ready: state.runEarned >= req,
       maxReached: false,
       nextBranch,
       required: req,
-      progress: Math.min(1, (state.runEarned || 0) / Math.max(1, req)),
+      progress: Math.min(1, state.runEarned / Math.max(1, req)),
     };
   }
 
   function executePrestige(state) {
     const check = canPrestige(state);
     if (!check.ready || !check.nextBranch) return { ok: false };
-    const nextIdx = (state.branchIndex || 0) + 1;
+    const nextIdx = state.branchIndex + 1;
     const fresh = createInitialState(Date.now(), {
       soundMuted: state.settings.soundMuted,
       branchIndex: nextIdx,
-      totalPrestiges: (state.totalPrestiges || 0) + 1,
-      lifetimeEarned: state.lifetimeEarned || 0,
+      totalPrestiges: state.totalPrestiges + 1,
+      lifetimeEarned: state.lifetimeEarned,
     });
-    // Yeni şubeye geçerken küçük başlangıç bonusu
-    fresh.cash = 420 + nextIdx * 180;
+    fresh.cash = 520 + nextIdx * 200;
     return { ok: true, state: fresh, nextBranch: check.nextBranch };
   }
 
@@ -341,12 +345,15 @@
     addRevenue,
     adjustReputation,
     buyOrUpgradeStation,
+    buyTable,
+    upgradeFurniture,
+    buyDecor,
+    cleanTable,
     setStationPrice,
     coolStation,
     buyStock,
     hireStaff,
     toggleStaffRest,
-    buyUpgrade,
     getQuestMetric,
     claimQuest,
     settleEndOfDay,

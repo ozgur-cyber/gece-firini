@@ -34,6 +34,12 @@
   color: var(--text-muted);
   white-space: nowrap;
 }
+.hud-branch-btn {
+  text-align: left;
+  color: #fde68a;
+  padding: 1px 0;
+  font-weight: 700;
+}
 
 .hud-center {
   display: flex;

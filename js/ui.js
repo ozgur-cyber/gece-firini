@@ -10,106 +10,91 @@
   let activeTab = 'stations';
   let handlers = {};
   let resetArmed = false;
-
   const els = {};
-  let stationStructKey = '';
-  let staffStructKey = '';
-  let shopStructKey = '';
 
-  function q(id) {
-    return document.getElementById(id);
-  }
+  let stationKey = '';
+  let tableKey = '';
+  let staffKey = '';
+
+  const q = (id) => document.getElementById(id);
 
   function showToast(msg, isWarn) {
     const region = els.toastRegion;
     if (!region) return;
-    // Asla birden fazla toast üst üste binmesin: mevcut toast'u değiştir
     region.innerHTML = '';
     const t = document.createElement('div');
     t.className = 'toast' + (isWarn ? ' warn' : '');
     t.textContent = msg;
     region.appendChild(t);
-    setTimeout(() => {
-      if (t.parentNode) t.parentNode.removeChild(t);
-    }, 2200);
+    setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 2100);
   }
 
   function setActiveTab(tab) {
     activeTab = tab;
-    Object.keys(els.panes).forEach((k) => {
-      els.panes[k].hidden = k !== tab;
-    });
-    els.navBtns.forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.tab === tab);
-    });
+    Object.keys(els.panes).forEach((k) => { els.panes[k].hidden = k !== tab; });
+    els.navBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.tab === tab));
     if (els.tabPanel) els.tabPanel.scrollTop = 0;
   }
 
   function setBadge(el, count) {
     if (!el) return;
-    if (count > 0) {
-      el.hidden = false;
-      el.textContent = String(count);
-    } else {
-      el.hidden = true;
-    }
+    el.hidden = count <= 0;
+    if (count > 0) el.textContent = String(count);
   }
 
-  function renderHudAndBadges(state, stats) {
+  function renderHud(state, stats, seatedCount, totalSeats, activeEv) {
     els.hudMoney.textContent = format.formatMoney(state.cash);
     els.hudMoney.classList.toggle('is-debt', state.cash < 0);
-    els.hudBranch.textContent = stats.branch.name + (state.debtDays > 0 ? ' · BORÇ' : '');
+    els.btnBranchModal.textContent = `${stats.branch.name} · Rapor ▾`;
     els.hudClock.textContent = `Gün ${state.day} · ${format.formatClock(state.dayTimeSec)}`;
     els.hudRep.textContent = `★ ${format.formatStars(state.reputation)}`;
     els.btnMute.setAttribute('aria-pressed', state.settings.soundMuted ? 'true' : 'false');
-    els.btnMute.setAttribute('aria-label', state.settings.soundMuted ? 'Sesi aç' : 'Sesi kapat');
-    if (els.phasePill) {
-      els.phasePill.textContent = stats.phase.shortLabel;
+    els.phasePill.textContent = stats.phase.shortLabel;
+    els.seatPill.textContent = `Masa: ${seatedCount}/${totalSeats}`;
+
+    if (activeEv) {
+      els.eventBanner.hidden = false;
+      let txt = `${activeEv.title} · ${Math.ceil(activeEv.remainingSec)} sn`;
+      if (activeEv.id === 'big_order') {
+        const parts = [];
+        if (activeEv.targetSimit > 0) parts.push(`Simit ${activeEv.doneSimit}/${activeEv.targetSimit}`);
+        parts.push(`Çay ${activeEv.doneCay}/${activeEv.targetCay}`);
+        txt = `Büyük Sipariş (${parts.join(', ')}) · ${Math.ceil(activeEv.remainingSec)} sn`;
+      } else if (activeEv.id === 'zabita') {
+        txt = `Zabıta Denetimi! Dokun · ${Math.ceil(activeEv.remainingSec)} sn`;
+      }
+      els.eventBannerText.textContent = txt;
+      els.eventBanner.classList.toggle('is-clickable', activeEv.id === 'zabita');
+      const r = Math.max(0, Math.min(1, activeEv.remainingSec / Math.max(1, activeEv.durationSec)));
+      els.eventBannerBar.style.transform = `scaleX(${r.toFixed(3)})`;
+    } else {
+      els.eventBanner.hidden = true;
     }
 
-    // Tab alert badges
-    let hotCount = 0;
-    config.STATIONS.forEach((s) => {
-      if (s.hasHeat && (state.levels[s.id] || 0) > 0 && (state.heat[s.id] || 0) >= 78) hotCount++;
-    });
-    let lowStockCount = 0;
-    config.MATERIALS.forEach((m) => {
-      if ((state.stock[m.id] || 0) <= 8) lowStockCount++;
-    });
-    let tiredStaffCount = 0;
-    config.STAFF.forEach((p) => {
-      const s = state.staff[p.id];
-      if (s && s.hired && !s.resting && (s.fatigue || 0) >= 80) tiredStaffCount++;
-    });
-    let shopBadge = 0;
-    config.QUESTS.forEach((qu) => {
-      if (!state.claimedQuests[qu.id] && stateMod.getQuestMetric(state, qu.metric) >= qu.target) shopBadge++;
-    });
-    if (stateMod.canPrestige(state).ready) shopBadge++;
-
-    setBadge(els.badges.stations, hotCount);
-    setBadge(els.badges.stock, lowStockCount);
-    setBadge(els.badges.staff, tiredStaffCount);
-    setBadge(els.badges.shop, shopBadge);
+    const hot = config.STATIONS.filter((s) => s.hasHeat && state.levels[s.id] > 0 && state.heat[s.id] >= 78).length;
+    const dirty = config.TABLES.filter((t) => state.tables[t.id].unlocked && state.tables[t.id].dirty).length;
+    const lowStock = config.MATERIALS.filter((m) => state.stock[m.id] <= 8).length;
+    const tired = config.STAFF.filter((p) => state.staff[p.id].hired && !state.staff[p.id].resting && state.staff[p.id].fatigue >= 80).length;
+    setBadge(els.badges.stations, hot);
+    setBadge(els.badges.tables, dirty);
+    setBadge(els.badges.stock, lowStock);
+    setBadge(els.badges.staff, tired);
   }
 
   /* ================= TAB 1: TEZGÂH ================= */
-  function buildStationsPane(state, stats) {
+  function buildStations(state, stats) {
     const pane = els.panes.stations;
     pane.innerHTML = '';
 
-    const header = document.createElement('div');
-    header.className = 'section-header';
-    header.innerHTML = `
-      <span class="section-title">Tezgâh &amp; Fırınlar</span>
-      <span class="section-hint">Tahmini gider: ${format.formatMoney(stats.dailyExpenses.total)}/gece</span>
-    `;
-    pane.appendChild(header);
+    const head = document.createElement('div');
+    head.className = 'section-header';
+    head.innerHTML = `<span class="section-title">Tezgâh &amp; Fırın</span><span class="section-hint">Gider: ${format.formatMoney(stats.dailyExpenses.total)}/gece</span>`;
+    pane.appendChild(head);
 
     if (stats.powerOutage) {
       const b = document.createElement('div');
       b.className = 'info-banner is-danger';
-      b.textContent = 'Elektrik kesildi! Sadece Çay Ocağı ve hazır/soğuk ürünler çalışıyor.';
+      b.textContent = 'Elektrik kesildi! Sadece Çay Ocağı çalışıyor.';
       pane.appendChild(b);
     }
 
@@ -118,198 +103,235 @@
       const card = document.createElement('div');
       card.className = 'card' + (st.level <= 0 ? ' is-locked' : '');
       card.dataset.station = cfg.id;
+      const recipe = cfg.recipes.map((r) => config.MATERIAL_MAP[r.mat].shortName).join(' + ');
 
-      const recipeText = cfg.recipes
-        .map((r) => config.MATERIAL_MAP[r.mat].shortName)
-        .join(' + ');
-
-      const top = document.createElement('div');
-      top.className = 'card-top';
-
-      const info = document.createElement('div');
-      info.className = 'card-info';
-      const titleRow = document.createElement('div');
-      titleRow.className = 'card-title-row';
-      titleRow.innerHTML = `<span class="card-title">${cfg.name}</span>`;
-      if (st.level > 0) {
-        titleRow.innerHTML += `<span class="pill gold">Sv. ${st.level}</span>`;
-      }
-      const statusPill = document.createElement('span');
-      statusPill.className = 'pill';
-      statusPill.dataset.role = 'status';
-      titleRow.appendChild(statusPill);
-      info.appendChild(titleRow);
-
-      const meta = document.createElement('div');
-      meta.className = 'card-meta';
-      meta.dataset.role = 'meta';
-      meta.textContent = st.unlockedByUpgrade
-        ? `${format.formatMoney(st.salePrice)} · ${st.cycleSec.toFixed(1)} sn · Stok: ${recipeText}`
-        : `Açmak için Dükkân sekmesinden ekipmanı al`;
-      info.appendChild(meta);
-      top.appendChild(info);
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn-action';
-      btn.dataset.role = 'buy';
-      if (!st.unlockedByUpgrade) {
-        btn.disabled = true;
-        btn.textContent = 'Kilitli';
-      } else {
-        btn.innerHTML = `<span>${st.level === 0 ? 'Aç' : 'Yükselt'}</span><span>${format.formatMoney(st.upgradeCost)}</span>`;
-        btn.addEventListener('click', () => handlers.onBuyStation && handlers.onBuyStation(cfg.id));
-      }
-      top.appendChild(btn);
-      card.appendChild(top);
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-info">
+            <div class="card-title-row">
+              <span class="card-title">${cfg.name}</span>
+              ${st.level > 0 ? `<span class="pill gold">Sv. ${st.level}</span>` : ''}
+              <span class="pill" data-role="status"></span>
+            </div>
+            <div class="card-meta" data-role="meta">${format.formatMoney(st.salePrice)} · Vitrin: ${st.displayStock} ad · ${recipe}</div>
+          </div>
+          <button type="button" class="btn-action" data-role="buy">
+            <span>${st.level === 0 ? 'Aç' : 'Yükselt'}</span>
+            <span>${format.formatMoney(st.upgradeCost)}</span>
+          </button>
+        </div>
+      `;
+      card.querySelector('[data-role="buy"]').addEventListener('click', () => handlers.onBuyStation(cfg.id));
 
       if (st.level > 0) {
-        // Satış Fiyatı sürgüsü
-        const priceRow = document.createElement('div');
-        priceRow.className = 'control-row';
-        const lbl = document.createElement('span');
-        lbl.className = 'control-label';
-        lbl.textContent = 'Fiyat';
-        const slider = document.createElement('input');
-        slider.type = 'range';
-        slider.className = 'price-slider';
-        slider.min = String(cfg.minPrice);
-        slider.max = String(cfg.maxPrice);
-        slider.step = '1';
-        slider.value = String(state.prices[cfg.id] || cfg.basePrice);
-        const val = document.createElement('span');
-        val.className = 'price-val tabular';
-        val.dataset.role = 'price-val';
-        val.textContent = format.formatMoney(state.prices[cfg.id] || cfg.basePrice);
+        const pRow = document.createElement('div');
+        pRow.className = 'control-row';
+        pRow.innerHTML = `
+          <span class="control-label">Fiyat</span>
+          <input type="range" class="price-slider" min="${cfg.minPrice}" max="${cfg.maxPrice}" step="1" value="${state.prices[cfg.id]}">
+          <span class="price-val tabular" data-role="pv">${format.formatMoney(state.prices[cfg.id])}</span>
+        `;
+        const slider = pRow.querySelector('input');
+        const pv = pRow.querySelector('[data-role="pv"]');
         slider.addEventListener('input', () => {
-          const p = Number(slider.value);
-          val.textContent = format.formatMoney(p);
-          if (handlers.onSetPrice) handlers.onSetPrice(cfg.id, p);
+          pv.textContent = format.formatMoney(Number(slider.value));
+          handlers.onSetPrice(cfg.id, Number(slider.value));
         });
-        priceRow.appendChild(lbl);
-        priceRow.appendChild(slider);
-        priceRow.appendChild(val);
-        card.appendChild(priceRow);
+        card.appendChild(pRow);
 
-        // Isı göstergesi & soğutma butonu (sıcak fırınlar)
         if (cfg.hasHeat) {
-          const heatRow = document.createElement('div');
-          heatRow.className = 'control-row';
-          const hLbl = document.createElement('span');
-          hLbl.className = 'control-label';
-          hLbl.dataset.role = 'heat-lbl';
-          hLbl.textContent = `Isı ${Math.round(state.heat[cfg.id] || 0)}°`;
-
-          const gw = document.createElement('div');
-          gw.className = 'gauge-wrap';
-          const gf = document.createElement('div');
-          gf.className = 'gauge-fill heat-safe';
-          gf.dataset.role = 'heat-fill';
-          gw.appendChild(gf);
-
-          const coolBtn = document.createElement('button');
-          coolBtn.type = 'button';
-          coolBtn.className = 'btn-action cool';
-          coolBtn.style.minHeight = '30px';
-          coolBtn.style.padding = '4px 9px';
-          coolBtn.style.fontSize = '11px';
-          coolBtn.textContent = 'Soğut';
-          coolBtn.addEventListener('click', () => handlers.onCoolStation && handlers.onCoolStation(cfg.id));
-
-          heatRow.appendChild(hLbl);
-          heatRow.appendChild(gw);
-          heatRow.appendChild(coolBtn);
-          card.appendChild(heatRow);
+          const hRow = document.createElement('div');
+          hRow.className = 'control-row';
+          hRow.innerHTML = `
+            <span class="control-label" data-role="hl">Isı 30°</span>
+            <div class="gauge-wrap"><div class="gauge-fill heat-safe" data-role="hf"></div></div>
+            <button type="button" class="btn-action cool" style="min-height:28px;padding:3px 9px;font-size:11px;">Soğut</button>
+          `;
+          hRow.querySelector('button').addEventListener('click', () => handlers.onCoolStation(cfg.id));
+          card.appendChild(hRow);
         }
       }
-
       pane.appendChild(card);
     });
   }
 
-  function updateStationsPane(state, stats) {
-    const key =
-      config.STATIONS.map((s) => `${state.levels[s.id] || 0}:${state.upgrades[s.requiresUpgrade] ? 1 : 0}`).join('|') +
-      '|' +
-      (stats.powerOutage ? '1' : '0');
-    if (key !== stationStructKey) {
-      stationStructKey = key;
-      buildStationsPane(state, stats);
-    }
+  function updateStations(state, stats) {
+    const k = config.STATIONS.map((s) => state.levels[s.id]).join(',') + '|' + (stats.powerOutage ? 1 : 0);
+    if (k !== stationKey) { stationKey = k; buildStations(state, stats); }
 
-    const cards = els.panes.stations.querySelectorAll('.card[data-station]');
-    cards.forEach((card) => {
-      const id = card.dataset.station;
-      const st = stats.stations[id];
-      if (!st) return;
-
-      const buyBtn = card.querySelector('[data-role="buy"]');
-      if (buyBtn && st.unlockedByUpgrade) {
-        buyBtn.disabled = state.cash < st.upgradeCost;
-      }
+    config.STATIONS.forEach((cfg) => {
+      const st = stats.stations[cfg.id];
+      const card = els.panes.stations.querySelector(`.card[data-station="${cfg.id}"]`);
+      if (!card) return;
+      card.querySelector('[data-role="buy"]').disabled = state.cash < st.upgradeCost;
+      const meta = card.querySelector('[data-role="meta"]');
+      const recipe = cfg.recipes.map((r) => config.MATERIAL_MAP[r.mat].shortName).join(' + ');
+      meta.textContent = `${format.formatMoney(st.salePrice)} · Vitrin: ${st.displayStock} ad · ${recipe}`;
 
       const status = card.querySelector('[data-role="status"]');
-      if (status) {
-        if (st.level <= 0) {
-          status.hidden = true;
-        } else if (st.blockedByPower) {
-          status.hidden = false;
-          status.className = 'pill red';
-          status.textContent = 'Elektrik Yok';
-        } else if (!st.hasStock) {
-          status.hidden = false;
-          status.className = 'pill red';
-          status.textContent = 'Stok Bitti';
-        } else if (st.cfg.hasHeat && st.heat >= 78) {
-          status.hidden = false;
-          status.className = 'pill red';
-          status.textContent = 'Çok Sıcak!';
-        } else {
-          status.hidden = false;
-          status.className = 'pill green';
-          status.textContent = 'Çalışıyor';
-        }
-      }
+      if (st.level <= 0) { status.hidden = true; }
+      else if (st.blockedByPower) { status.hidden = false; status.className = 'pill red'; status.textContent = 'Kesinti'; }
+      else if (!st.hasStock) { status.hidden = false; status.className = 'pill red'; status.textContent = 'Stok Bitti'; }
+      else if (cfg.hasHeat && st.heat >= 78) { status.hidden = false; status.className = 'pill red'; status.textContent = 'Çok Sıcak!'; }
+      else { status.hidden = false; status.className = 'pill green'; status.textContent = 'Hazır'; }
 
       card.classList.toggle('is-warning', st.level > 0 && (!st.hasStock || st.heat >= 78 || st.blockedByPower));
-
-      const meta = card.querySelector('[data-role="meta"]');
-      if (meta && st.unlockedByUpgrade) {
-        const recipeText = st.cfg.recipes
-          .map((r) => config.MATERIAL_MAP[r.mat].shortName)
-          .join(' + ');
-        meta.textContent = `${format.formatMoney(st.salePrice)} · ${st.cycleSec.toFixed(1)} sn · Stok: ${recipeText}`;
-      }
-
-      const hLbl = card.querySelector('[data-role="heat-lbl"]');
-      const hFill = card.querySelector('[data-role="heat-fill"]');
-      if (hLbl && hFill) {
-        const h = Math.round(state.heat[id] || 0);
-        hLbl.textContent = `Isı ${h}°`;
-        hFill.style.width = `${Math.max(5, Math.min(100, h))}%`;
-        hFill.className = 'gauge-fill ' + (h >= 75 ? 'heat-warn' : 'heat-safe');
+      const hl = card.querySelector('[data-role="hl"]');
+      const hf = card.querySelector('[data-role="hf"]');
+      if (hl && hf) {
+        const h = Math.round(st.heat);
+        hl.textContent = `Isı ${h}°`;
+        hf.style.width = `${Math.max(5, Math.min(100, h))}%`;
+        hf.className = 'gauge-fill ' + (h >= 75 ? 'heat-warn' : 'heat-safe');
       }
     });
   }
 
-  /* ================= TAB 2: STOK (TOPTANCI) ================= */
-  function buildStockPane(state, stats) {
-    const pane = els.panes.stock;
+  /* ================= TAB 2: MASALAR & DEKOR ================= */
+  function buildTables(state) {
+    const pane = els.panes.tables;
     pane.innerHTML = '';
 
-    const isDiscount = stats.phase.id === 'sakin';
+    // 1. Dirty tables quick alert banner
+    const dirtyBanner = document.createElement('div');
+    dirtyBanner.dataset.role = 'dirty-banner';
+    pane.appendChild(dirtyBanner);
+
+    // 2. Furniture tier upgrade card
+    const curTier = config.FURNITURE_TIERS[Math.min(state.furnitureTier - 1, config.FURNITURE_TIERS.length - 1)];
+    const nextTier = config.FURNITURE_TIERS[state.furnitureTier];
+    const fCard = document.createElement('div');
+    fCard.className = 'card';
+    fCard.innerHTML = `
+      <div class="card-top">
+        <div class="card-info">
+          <div class="card-title-row">
+            <span class="card-title">Mobilya: ${curTier.name}</span>
+            <span class="pill gold">Sv. ${curTier.tier}/3</span>
+          </div>
+          <div class="card-meta">${nextTier ? `Sonraki: ${nextTier.name} — ${nextTier.desc}` : 'Tüm masalar en lüks seviyede!'}</div>
+        </div>
+        ${nextTier ? `<button type="button" class="btn-action" data-role="ft-btn"><span>Yükselt</span><span>${format.formatMoney(nextTier.cost)}</span></button>` : ''}
+      </div>
+    `;
+    const ftBtn = fCard.querySelector('[data-role="ft-btn"]');
+    if (ftBtn) ftBtn.addEventListener('click', () => handlers.onUpgradeFurniture());
+    pane.appendChild(fCard);
+
+    // 3. Tables list
+    const tHead = document.createElement('div');
+    tHead.className = 'section-header';
+    tHead.innerHTML = `<span class="section-title">Masalar &amp; Localar</span><span class="section-hint">Kirli masaya dokun → Topla</span>`;
+    pane.appendChild(tHead);
+
+    config.TABLES.forEach((tCfg) => {
+      const ts = state.tables[tCfg.id];
+      const card = document.createElement('div');
+      card.className = 'card' + (!ts.unlocked ? ' is-locked' : '');
+      card.dataset.table = tCfg.id;
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-info">
+            <div class="card-title-row">
+              <span class="card-title">${tCfg.name}</span>
+              <span class="pill blue">${tCfg.seats} kişi</span>
+              <span class="pill" data-role="t-status"></span>
+            </div>
+            <div class="card-meta">${tCfg.desc}</div>
+          </div>
+          ${!ts.unlocked
+            ? `<button type="button" class="btn-action" data-role="t-buy"><span>Aç</span><span>${format.formatMoney(tCfg.cost)}</span></button>`
+            : `<button type="button" class="btn-action secondary" data-role="t-clean" hidden>Temizle</button>`}
+        </div>
+      `;
+      const buyBtn = card.querySelector('[data-role="t-buy"]');
+      if (buyBtn) buyBtn.addEventListener('click', () => handlers.onBuyTable(tCfg.id));
+      const cleanBtn = card.querySelector('[data-role="t-clean"]');
+      if (cleanBtn) cleanBtn.addEventListener('click', () => handlers.onCleanTable(tCfg.id));
+      pane.appendChild(card);
+    });
+
+    // 4. Comfort & Atmosphere Decor Upgrades
+    const dHead = document.createElement('div');
+    dHead.className = 'section-header';
+    dHead.innerHTML = `<span class="section-title">Konfor &amp; Atmosfer</span>`;
+    pane.appendChild(dHead);
+
+    config.DECOR_UPGRADES.forEach((d) => {
+      const owned = Boolean(state.decor[d.id]);
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.dataset.decor = d.id;
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-info">
+            <div class="card-title-row">
+              <span class="card-title">${d.name}</span>
+              ${owned ? '<span class="pill green">Kuruldu</span>' : ''}
+            </div>
+            <div class="card-meta">${d.desc}</div>
+          </div>
+          ${!owned ? `<button type="button" class="btn-action" data-role="d-buy"><span>Kur</span><span>${format.formatMoney(d.cost)}</span></button>` : ''}
+        </div>
+      `;
+      const btn = card.querySelector('[data-role="d-buy"]');
+      if (btn) btn.addEventListener('click', () => handlers.onBuyDecor(d.id));
+      pane.appendChild(card);
+    });
+  }
+
+  function updateTables(state) {
+    const k = `${state.furnitureTier}|${config.TABLES.map((t) => (state.tables[t.id].unlocked ? 1 : 0)).join('')}|${Object.keys(state.decor).sort().join(',')}`;
+    if (k !== tableKey) { tableKey = k; buildTables(state); }
+
+    const dirtyCount = config.TABLES.filter((t) => state.tables[t.id].unlocked && state.tables[t.id].dirty).length;
+    const db = els.panes.tables.querySelector('[data-role="dirty-banner"]');
+    if (db) {
+      db.className = dirtyCount > 0 ? 'info-banner is-danger' : 'info-banner';
+      db.textContent = dirtyCount > 0
+        ? `${dirtyCount} masa kirli! Sahnede masaya veya aşağıdan "Temizle"ye dokun.`
+        : 'Tüm açık masalar temiz ve müşterilere hazır.';
+    }
+
+    const nextTier = config.FURNITURE_TIERS[state.furnitureTier];
+    const ftBtn = els.panes.tables.querySelector('[data-role="ft-btn"]');
+    if (ftBtn && nextTier) ftBtn.disabled = state.cash < nextTier.cost;
+
+    config.TABLES.forEach((tCfg) => {
+      const ts = state.tables[tCfg.id];
+      const card = els.panes.tables.querySelector(`.card[data-table="${tCfg.id}"]`);
+      if (!card) return;
+      const buyBtn = card.querySelector('[data-role="t-buy"]');
+      if (buyBtn) buyBtn.disabled = state.cash < tCfg.cost;
+      const cleanBtn = card.querySelector('[data-role="t-clean"]');
+      if (cleanBtn) cleanBtn.hidden = !ts.dirty;
+      const st = card.querySelector('[data-role="t-status"]');
+      if (st) {
+        if (!ts.unlocked) { st.hidden = true; }
+        else if (ts.dirty) { st.hidden = false; st.className = 'pill red'; st.textContent = 'Kirli!'; }
+        else { st.hidden = false; st.className = 'pill green'; st.textContent = 'Hazır'; }
+      }
+      card.classList.toggle('is-warning', ts.unlocked && ts.dirty);
+    });
+
+    config.DECOR_UPGRADES.forEach((d) => {
+      const btn = els.panes.tables.querySelector(`.card[data-decor="${d.id}"] [data-role="d-buy"]`);
+      if (btn) btn.disabled = state.cash < d.cost;
+    });
+  }
+
+  /* ================= TAB 3: STOK (TOPTANCI) ================= */
+  function buildStock(state) {
+    const pane = els.panes.stock;
+    pane.innerHTML = '';
     const banner = document.createElement('div');
-    banner.className = 'info-banner' + (isDiscount ? ' is-discount' : '');
-    banner.innerHTML = isDiscount
-      ? `<span>23:00–02:00 Toptan İndirimi!</span><span>Ucuzken stokla</span>`
-      : `<span>Toptancı fiyatları gün içinde dalgalanır</span><span>23:00 indirim</span>`;
+    banner.dataset.role = 'stock-banner';
     pane.appendChild(banner);
 
     config.MATERIALS.forEach((m) => {
       const card = document.createElement('div');
       card.className = 'card';
       card.dataset.mat = m.id;
-
       card.innerHTML = `
         <div class="card-top">
           <div class="card-info">
@@ -317,468 +339,245 @@
               <span class="card-title">${m.name}</span>
               <span class="pill" data-role="trend"></span>
             </div>
-            <div class="card-meta" data-role="stock-meta"></div>
+            <div class="card-meta" data-role="sm"></div>
           </div>
-          <span class="pill gold tabular" data-role="unit-price"></span>
+          <span class="pill gold tabular" data-role="up"></span>
         </div>
         <div class="control-row" style="border-top:0;padding-top:0;">
-          <div class="gauge-wrap"><div class="gauge-fill stock" data-role="stock-fill"></div></div>
+          <div class="gauge-wrap"><div class="gauge-fill stock" data-role="sf"></div></div>
         </div>
         <div class="btn-group">
-          <button type="button" class="btn-action secondary" data-qty="10">+10 Al</button>
-          <button type="button" class="btn-action secondary" data-qty="25">+25 Al</button>
+          <button type="button" class="btn-action secondary" data-qty="10">+10</button>
+          <button type="button" class="btn-action secondary" data-qty="25">+25</button>
           <button type="button" class="btn-action" data-qty="fill">Doldur</button>
         </div>
       `;
-
       card.querySelectorAll('button[data-qty]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const mode = btn.dataset.qty;
           const maxCap = economy.getMaxStock(state, m.id);
           const cur = state.stock[m.id] || 0;
-          const qty = mode === 'fill' ? Math.max(0, maxCap - cur) : Number(mode);
-          if (handlers.onBuyStock) handlers.onBuyStock(m.id, qty);
+          const qty = btn.dataset.qty === 'fill' ? Math.max(0, maxCap - cur) : Number(btn.dataset.qty);
+          handlers.onBuyStock(m.id, qty);
         });
       });
-
       pane.appendChild(card);
     });
   }
 
-  function updateStockPane(state, stats) {
-    if (!els.panes.stock.querySelector('.card[data-mat]')) {
-      buildStockPane(state, stats);
+  function updateStock(state, stats) {
+    if (!els.panes.stock.querySelector('.card[data-mat]')) buildStock(state);
+    const sb = els.panes.stock.querySelector('[data-role="stock-banner"]');
+    if (sb) {
+      const disc = stats.phase.id === 'sakin';
+      sb.className = 'info-banner' + (disc ? ' is-discount' : '');
+      sb.textContent = disc
+        ? '23:00–02:00 Toptan İndirimi! Ucuzken vitrini doldur.'
+        : 'Stok biterse cam vitrin boşalır ve müşteriler bekler.';
     }
-    const banner = els.panes.stock.querySelector('.info-banner');
-    if (banner) {
-      const isDiscount = stats.phase.id === 'sakin';
-      banner.className = 'info-banner' + (isDiscount ? ' is-discount' : '');
-      banner.innerHTML = isDiscount
-        ? `<span>23:00–02:00 Toptan İndirimi!</span><span>Ucuzken stokla</span>`
-        : `<span>Toptancı fiyatları gün içinde dalgalanır</span><span>23:00 indirim</span>`;
-    }
-
     config.MATERIALS.forEach((m) => {
       const card = els.panes.stock.querySelector(`.card[data-mat="${m.id}"]`);
       if (!card) return;
       const maxCap = economy.getMaxStock(state, m.id);
       const cur = state.stock[m.id] || 0;
       const price = state.wholesalePrices[m.id] || m.basePrice;
-      const trend = state.wholesaleTrends[m.id] || 'flat';
+      const trend = state.wholesaleTrends[m.id];
 
-      const meta = card.querySelector('[data-role="stock-meta"]');
-      if (meta) meta.textContent = `Stok: ${cur} / ${maxCap} porsiyon`;
+      card.querySelector('[data-role="sm"]').textContent = `Stok: ${cur} / ${maxCap}`;
+      card.querySelector('[data-role="up"]').textContent = `${price}₺ / ad`;
+      const tr = card.querySelector('[data-role="trend"]');
+      tr.className = trend === 'down' ? 'pill green' : trend === 'up' ? 'pill red' : 'pill';
+      tr.textContent = trend === 'down' ? '↓ Ucuz' : trend === 'up' ? '↑ Pahalı' : 'Normal';
 
-      const unitEl = card.querySelector('[data-role="unit-price"]');
-      if (unitEl) unitEl.textContent = `${price}₺ / ad`;
-
-      const trendEl = card.querySelector('[data-role="trend"]');
-      if (trendEl) {
-        if (trend === 'down') {
-          trendEl.className = 'pill green';
-          trendEl.textContent = '↓ Ucuz';
-        } else if (trend === 'up') {
-          trendEl.className = 'pill red';
-          trendEl.textContent = '↑ Pahalı';
-        } else {
-          trendEl.className = 'pill';
-          trendEl.textContent = 'Normal';
-        }
-      }
-
-      const fill = card.querySelector('[data-role="stock-fill"]');
-      if (fill) {
-        const pct = Math.max(0, Math.min(100, (cur / Math.max(1, maxCap)) * 100));
-        fill.style.width = `${pct}%`;
-        fill.className = 'gauge-fill ' + (cur <= 8 ? 'stock-low' : 'stock');
-      }
-
+      const sf = card.querySelector('[data-role="sf"]');
+      sf.style.width = `${Math.max(0, Math.min(100, (cur / Math.max(1, maxCap)) * 100))}%`;
+      sf.className = 'gauge-fill ' + (cur <= 8 ? 'stock-low' : 'stock');
       card.classList.toggle('is-warning', cur <= 8);
 
       card.querySelectorAll('button[data-qty]').forEach((btn) => {
-        const mode = btn.dataset.qty;
         const space = Math.max(0, maxCap - cur);
-        const qty = mode === 'fill' ? space : Math.min(space, Number(mode));
+        const qty = btn.dataset.qty === 'fill' ? space : Math.min(space, Number(btn.dataset.qty));
         const cost = Math.round(qty * price);
         btn.disabled = qty <= 0 || state.cash < cost;
-        btn.innerHTML =
-          mode === 'fill'
-            ? `<span>Doldur (${qty})</span><span>${qty > 0 ? format.formatMoney(cost) : 'Dolu'}</span>`
-            : `<span>+${qty || Number(mode)}</span><span>${qty > 0 ? format.formatMoney(cost) : 'Dolu'}</span>`;
+        btn.innerHTML = qty > 0
+          ? `<span>${btn.dataset.qty === 'fill' ? `Doldur (${qty})` : `+${qty}`}</span><span>${format.formatMoney(cost)}</span>`
+          : `<span>Dolu</span><span>—</span>`;
       });
     });
   }
 
-  /* ================= TAB 3: EKİP ================= */
-  function buildStaffPane(state, stats) {
+  /* ================= TAB 4: EKİP ================= */
+  function buildStaff(state, stats) {
     const pane = els.panes.staff;
     pane.innerHTML = '';
-
-    const header = document.createElement('div');
-    header.className = 'section-header';
-    header.innerHTML = `
-      <span class="section-title">Vardiya Ekibi</span>
-      <span class="section-hint" data-role="wage-sum">Maaş: ${format.formatMoney(stats.dailyExpenses.wages)}/gece</span>
-    `;
-    pane.appendChild(header);
+    const head = document.createElement('div');
+    head.className = 'section-header';
+    head.innerHTML = `<span class="section-title">Vardiya Ekibi</span><span class="section-hint" data-role="ws">Maaş: ${format.formatMoney(stats.dailyExpenses.wages)}/gece</span>`;
+    pane.appendChild(head);
 
     config.STAFF.forEach((p) => {
       const s = state.staff[p.id];
       const card = document.createElement('div');
       card.className = 'card' + (!s.hired ? ' is-locked' : '');
       card.dataset.staff = p.id;
-
-      const top = document.createElement('div');
-      top.className = 'card-top';
-      top.innerHTML = `
-        <div class="card-info">
-          <div class="card-title-row">
-            <span class="card-title">${p.name}</span>
-            <span class="pill blue">${p.role}</span>
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-info">
+            <div class="card-title-row">
+              <span class="card-title">${p.name}</span>
+              <span class="pill blue">${p.role}</span>
+            </div>
+            <div class="card-meta">${p.desc}</div>
+            <div class="card-meta" style="color:#fde68a;margin-top:3px;">Günlük maaş: ${format.formatMoney(p.dailyWage)}</div>
           </div>
-          <div class="card-meta">${p.desc}</div>
-          <div class="card-meta" style="margin-top:4px;color:#fde68a;">Günlük maaş: ${format.formatMoney(p.dailyWage)}</div>
+          <button type="button" class="btn-action ${s.hired ? 'secondary' : ''}" data-role="s-btn">
+            ${s.hired ? (s.resting ? 'Çağır' : 'Mola Ver') : `<span>İşe Al</span><span>${format.formatMoney(p.hireCost)}</span>`}
+          </button>
         </div>
+        ${s.hired ? `<div class="control-row"><span class="control-label" data-role="fl">Yorgunluk 0%</span><div class="gauge-wrap"><div class="gauge-fill fatigue" data-role="ff"></div></div></div>` : ''}
       `;
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn-action' + (s.hired ? ' secondary' : '');
-      btn.dataset.role = 'staff-btn';
-      if (!s.hired) {
-        btn.innerHTML = `<span>İşe Al</span><span>${format.formatMoney(p.hireCost)}</span>`;
-        btn.addEventListener('click', () => handlers.onHireStaff && handlers.onHireStaff(p.id));
-      } else {
-        btn.textContent = s.resting ? 'Göreve Çağır' : 'Mola Ver';
-        btn.addEventListener('click', () => handlers.onToggleRest && handlers.onToggleRest(p.id));
-      }
-      top.appendChild(btn);
-      card.appendChild(top);
-
-      if (s.hired) {
-        const fRow = document.createElement('div');
-        fRow.className = 'control-row';
-        fRow.innerHTML = `
-          <span class="control-label" data-role="fat-lbl">Yorgunluk 0%</span>
-          <div class="gauge-wrap"><div class="gauge-fill fatigue" data-role="fat-fill"></div></div>
-        `;
-        card.appendChild(fRow);
-      }
-
+      card.querySelector('[data-role="s-btn"]').addEventListener('click', () => {
+        if (!s.hired) handlers.onHireStaff(p.id);
+        else handlers.onToggleRest(p.id);
+      });
       pane.appendChild(card);
     });
   }
 
-  function updateStaffPane(state, stats) {
-    const key = config.STAFF.map((p) => (state.staff[p.id].hired ? (state.staff[p.id].resting ? 'R' : 'W') : '0')).join('');
-    if (key !== staffStructKey) {
-      staffStructKey = key;
-      buildStaffPane(state, stats);
-    }
-
-    const wageSum = els.panes.staff.querySelector('[data-role="wage-sum"]');
-    if (wageSum) wageSum.textContent = `Maaş: ${format.formatMoney(stats.dailyExpenses.wages)}/gece`;
+  function updateStaff(state, stats) {
+    const k = config.STAFF.map((p) => (state.staff[p.id].hired ? (state.staff[p.id].resting ? 'R' : 'W') : '0')).join('');
+    if (k !== staffKey) { staffKey = k; buildStaff(state, stats); }
+    const ws = els.panes.staff.querySelector('[data-role="ws"]');
+    if (ws) ws.textContent = `Maaş: ${format.formatMoney(stats.dailyExpenses.wages)}/gece`;
 
     config.STAFF.forEach((p) => {
       const s = state.staff[p.id];
       const card = els.panes.staff.querySelector(`.card[data-staff="${p.id}"]`);
       if (!card) return;
-      const btn = card.querySelector('[data-role="staff-btn"]');
-      if (btn && !s.hired) btn.disabled = state.cash < p.hireCost;
-
-      const fLbl = card.querySelector('[data-role="fat-lbl"]');
-      const fFill = card.querySelector('[data-role="fat-fill"]');
-      if (fLbl && fFill) {
+      if (!s.hired) card.querySelector('[data-role="s-btn"]').disabled = state.cash < p.hireCost;
+      const fl = card.querySelector('[data-role="fl"]');
+      const ff = card.querySelector('[data-role="ff"]');
+      if (fl && ff) {
         const pct = Math.round(s.fatigue || 0);
-        fLbl.textContent = s.resting ? `Molada · ${pct}%` : `Yorgunluk ${pct}%`;
-        fFill.style.width = `${Math.max(4, Math.min(100, pct))}%`;
+        fl.textContent = s.resting ? `Molada · ${pct}%` : `Yorgunluk ${pct}%`;
+        ff.style.width = `${Math.max(4, Math.min(100, pct))}%`;
         card.classList.toggle('is-warning', !s.resting && pct >= 80);
       }
     });
   }
 
-  /* ================= TAB 4: DÜKKÂN ================= */
-  function buildShopPane(state, stats) {
-    const pane = els.panes.shop;
-    pane.innerHTML = '';
+  /* ================= MODALS ================= */
+  function showBranchModal(state, stats) {
+    const check = stateMod.canPrestige(state);
+    const questsHtml = config.QUESTS.filter((qu) => !state.claimedQuests[qu.id]).slice(0, 4).map((qu) => {
+      const val = stateMod.getQuestMetric(state, qu.metric);
+      const ready = val >= qu.target;
+      return `
+        <div class="card" style="padding:8px 10px;">
+          <div class="card-top">
+            <div class="card-info">
+              <div class="card-title" style="font-size:13px;">${qu.title}</div>
+              <div class="card-meta">${qu.desc} (${Math.min(val, qu.target)}/${qu.target}) · +${format.formatMoney(qu.reward)}</div>
+            </div>
+            <button type="button" class="btn-action claim" data-claim-quest="${qu.id}" style="min-height:32px;padding:4px 9px;" ${ready ? '' : 'disabled'}>${ready ? 'Al!' : '…'}</button>
+          </div>
+        </div>
+      `;
+    }).join('');
 
-    // Canlı Özet Kartı
-    const sumCard = document.createElement('div');
-    sumCard.className = 'card';
-    sumCard.innerHTML = `
-      <div class="section-title">Bugünkü Durum · ${stats.branch.name}</div>
+    els.branchModalBody.innerHTML = `
       <div class="stats-grid">
-        <div class="stat-box"><div class="stat-label">Ciro</div><div class="stat-value tabular" data-role="st-rev">0₺</div></div>
-        <div class="stat-box"><div class="stat-label">Sabit Giderler</div><div class="stat-value tabular" data-role="st-exp">0₺</div></div>
-        <div class="stat-box"><div class="stat-label">İtibar</div><div class="stat-value tabular" data-role="st-rep">★ 3,4</div></div>
-        <div class="stat-box"><div class="stat-label">Satış / Yanma</div><div class="stat-value tabular" data-role="st-sb">0 / 0</div></div>
+        <div class="stat-box"><div class="stat-label">Bugün Ciro</div><div class="stat-value tabular">${format.formatMoney(state.today.revenue)}</div></div>
+        <div class="stat-box"><div class="stat-label">Giderler (Gece Sonu)</div><div class="stat-value tabular">${format.formatMoney(stats.dailyExpenses.total)}</div></div>
+        <div class="stat-box"><div class="stat-label">Oturan / Paket</div><div class="stat-value tabular">${state.today.dineIn} / ${state.today.takeaway}</div></div>
+        <div class="stat-box"><div class="stat-label">Bahşiş / Yanan</div><div class="stat-value tabular">${format.formatMoney(state.today.tips)} / ${state.today.burnedCount}</div></div>
+      </div>
+      ${questsHtml ? `<div class="section-title" style="margin-top:4px;">Görevler</div>${questsHtml}` : ''}
+      <div class="section-title" style="margin-top:4px;">Yeni Şube (Prestij)</div>
+      <div class="card" style="padding:9px 10px;">
+        ${check.maxReached
+          ? `<div class="card-title">İstiklal Ana Şube</div><div class="card-meta">Tüm şubeler açık!</div>`
+          : `<div class="card-top">
+               <div class="card-info">
+                 <div class="card-title">→ ${check.nextBranch.name} (${check.nextBranch.difficulty})</div>
+                 <div class="card-meta">${check.nextBranch.profile} · Kira: ${format.formatMoney(check.nextBranch.baseRent)}</div>
+                 <div class="card-meta">İlerleme: ${format.formatMoney(state.runEarned)} / ${format.formatMoney(check.required)}</div>
+               </div>
+               <button type="button" class="btn-action" id="btn-prestige-go" ${check.ready ? '' : 'disabled'}>Taşın</button>
+             </div>`}
       </div>
     `;
-    pane.appendChild(sumCard);
 
-    // Ekipman Yükseltmeleri
-    const uHead = document.createElement('div');
-    uHead.className = 'section-header';
-    uHead.innerHTML = `<span class="section-title">Ekipman Yükseltmeleri</span>`;
-    pane.appendChild(uHead);
-
-    config.UPGRADES.forEach((u) => {
-      const owned = Boolean(state.upgrades[u.id]);
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.dataset.upgrade = u.id;
-      const top = document.createElement('div');
-      top.className = 'card-top';
-      top.innerHTML = `
-        <div class="card-info">
-          <div class="card-title-row">
-            <span class="card-title">${u.name}</span>
-            ${owned ? '<span class="pill green">Kuruldu</span>' : ''}
-          </div>
-          <div class="card-meta">${u.desc}</div>
-        </div>
-      `;
-      if (!owned) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn-action';
-        btn.dataset.role = 'up-btn';
-        btn.innerHTML = `<span>Kur</span><span>${format.formatMoney(u.cost)}</span>`;
-        btn.addEventListener('click', () => handlers.onBuyUpgrade && handlers.onBuyUpgrade(u.id));
-        top.appendChild(btn);
-      }
-      card.appendChild(top);
-      pane.appendChild(card);
+    els.branchModalBody.querySelectorAll('[data-claim-quest]').forEach((btn) => {
+      btn.addEventListener('click', () => handlers.onClaimQuest(btn.dataset.claimQuest));
     });
-
-    // Mini Hedefler / Görevler
-    const qHead = document.createElement('div');
-    qHead.className = 'section-header';
-    qHead.innerHTML = `<span class="section-title">Hedefler &amp; Ödüller</span>`;
-    pane.appendChild(qHead);
-
-    config.QUESTS.forEach((qu) => {
-      if (state.claimedQuests[qu.id]) return;
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.dataset.quest = qu.id;
-      card.innerHTML = `
-        <div class="card-top">
-          <div class="card-info">
-            <div class="card-title">${qu.title}</div>
-            <div class="card-meta">${qu.desc} · Ödül: ${format.formatMoney(qu.reward)}</div>
-          </div>
-          <button type="button" class="btn-action claim" data-role="q-btn" disabled>Ödül</button>
-        </div>
-        <div class="control-row" style="border-top:0;padding-top:0;">
-          <div class="gauge-wrap"><div class="gauge-fill quest" data-role="q-fill"></div></div>
-          <span class="control-label tabular" data-role="q-prog">0/${qu.target}</span>
-        </div>
-      `;
-      card.querySelector('[data-role="q-btn"]').addEventListener('click', () => {
-        if (handlers.onClaimQuest) handlers.onClaimQuest(qu.id);
-      });
-      pane.appendChild(card);
-    });
-
-    // Şube / Prestij
-    const pHead = document.createElement('div');
-    pHead.className = 'section-header';
-    pHead.innerHTML = `<span class="section-title">Yeni Şube (Prestij)</span>`;
-    pane.appendChild(pHead);
-
-    const check = stateMod.canPrestige(state);
-    const pCard = document.createElement('div');
-    pCard.className = 'card';
-    if (check.maxReached) {
-      pCard.innerHTML = `
-        <div class="card-title">İstiklal Ana Şube</div>
-        <div class="card-meta">Tüm şubeleri açtın! Gece vardiyasının efsanesi oldun.</div>
-      `;
-    } else {
-      const nb = check.nextBranch;
-      pCard.innerHTML = `
-        <div class="card-top">
-          <div class="card-info">
-            <div class="card-title-row">
-              <span class="card-title">→ ${nb.name}</span>
-              <span class="pill gold">${nb.difficulty}</span>
-            </div>
-            <div class="card-meta">${nb.profile}</div>
-            <div class="card-meta" style="margin-top:3px;">Kira: ${format.formatMoney(nb.baseRent)} · Hedef ciro: ${format.formatMoney(check.required)}</div>
-          </div>
-          <button type="button" class="btn-action" data-role="prestige-btn" disabled>Taşın</button>
-        </div>
-        <div class="control-row" style="border-top:0;padding-top:0;">
-          <div class="gauge-wrap"><div class="gauge-fill" data-role="p-fill"></div></div>
-          <span class="control-label tabular" data-role="p-prog"></span>
-        </div>
-      `;
-      pCard.querySelector('[data-role="prestige-btn"]').addEventListener('click', () => {
-        if (handlers.onPrestige) handlers.onPrestige();
-      });
-    }
-    pane.appendChild(pCard);
-  }
-
-  function updateShopPane(state, stats) {
-    const key =
-      Object.keys(state.upgrades).sort().join(',') +
-      '|' +
-      Object.keys(state.claimedQuests).sort().join(',') +
-      '|' +
-      state.branchIndex;
-    if (key !== shopStructKey) {
-      shopStructKey = key;
-      buildShopPane(state, stats);
-    }
-
-    const revEl = els.panes.shop.querySelector('[data-role="st-rev"]');
-    const expEl = els.panes.shop.querySelector('[data-role="st-exp"]');
-    const repEl = els.panes.shop.querySelector('[data-role="st-rep"]');
-    const sbEl = els.panes.shop.querySelector('[data-role="st-sb"]');
-    if (revEl) revEl.textContent = format.formatMoney(state.today.revenue);
-    if (expEl) expEl.textContent = format.formatMoney(stats.dailyExpenses.total);
-    if (repEl) repEl.textContent = `★ ${format.formatStars(state.reputation)}`;
-    if (sbEl) sbEl.textContent = `${state.today.sales} / ${state.today.burnedCount}`;
-
-    config.UPGRADES.forEach((u) => {
-      const btn = els.panes.shop.querySelector(`.card[data-upgrade="${u.id}"] [data-role="up-btn"]`);
-      if (btn) btn.disabled = state.cash < u.cost;
-    });
-
-    config.QUESTS.forEach((qu) => {
-      const card = els.panes.shop.querySelector(`.card[data-quest="${qu.id}"]`);
-      if (!card) return;
-      const val = stateMod.getQuestMetric(state, qu.metric);
-      const pct = Math.max(0, Math.min(100, (val / qu.target) * 100));
-      const fill = card.querySelector('[data-role="q-fill"]');
-      const prog = card.querySelector('[data-role="q-prog"]');
-      const btn = card.querySelector('[data-role="q-btn"]');
-      if (fill) fill.style.width = `${pct}%`;
-      if (prog) prog.textContent = `${val >= qu.target ? qu.target : val}/${qu.target}`;
-      if (btn) {
-        btn.disabled = val < qu.target;
-        btn.textContent = val >= qu.target ? 'Al!' : 'Kilitli';
-      }
-    });
-
-    const check = stateMod.canPrestige(state);
-    if (!check.maxReached) {
-      const pFill = els.panes.shop.querySelector('[data-role="p-fill"]');
-      const pProg = els.panes.shop.querySelector('[data-role="p-prog"]');
-      const pBtn = els.panes.shop.querySelector('[data-role="prestige-btn"]');
-      if (pFill) pFill.style.width = `${Math.round(check.progress * 100)}%`;
-      if (pProg) pProg.textContent = `${format.formatMoney(state.runEarned)} / ${format.formatMoney(check.required)}`;
-      if (pBtn) pBtn.disabled = !check.ready;
-    }
+    const pBtn = els.branchModalBody.querySelector('#btn-prestige-go');
+    if (pBtn) pBtn.addEventListener('click', () => handlers.onPrestige());
+    els.modalBranch.hidden = false;
   }
 
   function showDayReportModal(report) {
-    const title = els.dayModalTitle;
-    const body = els.dayModalBody;
-    const btn = els.btnDayContinue;
+    els.dayModalTitle.textContent =
+      report.status === 'bankrupt' ? `İflas · Gün ${report.day}` :
+      report.status === 'debt_warning' ? `Borç Uyarısı · Gün ${report.day}` :
+      `Gün ${report.day} Bitti (06:00)`;
+    els.btnDayContinue.textContent =
+      report.status === 'bankrupt' ? 'Günü Tekrar Başlat (360₺)' : `Gün ${report.day + 1}'e Başla (20:00)`;
 
-    if (report.status === 'bankrupt') {
-      title.textContent = `İflas · Gün ${report.day}`;
-      btn.textContent = 'Günü Tekrar Başlat (280₺)';
-    } else if (report.status === 'debt_warning') {
-      title.textContent = `Borç Uyarısı · Gün ${report.day}`;
-      btn.textContent = 'Toparlamaya Çalış (Yeni Gece)';
-    } else {
-      title.textContent = `Gün ${report.day} Bitti (06:00)`;
-      btn.textContent = `Gün ${report.day + 1}'e Başla (20:00)`;
-    }
-
-    body.innerHTML = `
-      <div class="report-row"><span>Satış Geliri (${report.sales} adet)</span><span class="pos">+${format.formatMoney(report.revenue)}</span></div>
+    els.dayModalBody.innerHTML = `
+      <div class="report-row"><span>Servis (Masa ${report.dineIn} · Paket ${report.takeaway})</span><span class="pos">+${format.formatMoney(report.revenue)}</span></div>
       <div class="report-row"><span>Hammadde Harcaması</span><span class="neg">-${format.formatMoney(report.stockSpent)}</span></div>
       <div class="report-row"><span>Yanan Ürünler (${report.burnedCount})</span><span class="neg">-${format.formatMoney(report.burnedLoss)}</span></div>
       <div class="report-row"><span>Kira</span><span class="neg">-${format.formatMoney(report.rent)}</span></div>
       <div class="report-row"><span>Elektrik &amp; Doğalgaz</span><span class="neg">-${format.formatMoney(report.energy)}</span></div>
       <div class="report-row"><span>Personel Maaşları</span><span class="neg">-${format.formatMoney(report.wages)}</span></div>
       <div class="report-row total"><span>Kasa Durumu</span><span class="${report.cashAfter >= 0 ? 'pos' : 'neg'}">${format.formatMoney(report.cashAfter)}</span></div>
-      <div class="card-meta" style="text-align:center;">
-        ${
-          report.status === 'debt_warning'
-            ? 'Kasan eksiye düştü! Bir gece içinde artıya çıkmazsan dükkân iflas eder.'
-            : report.status === 'bankrupt'
-            ? 'İki gece üst üste borçta kaldın. Bu günü temiz sermaye ile yeniden dene.'
-            : `Memnun ayrılan: ${report.happyServed} · Sinirlenip giden: ${report.angryLeft} · İtibar: ★ ${format.formatStars(report.reputation)}`
-        }
-      </div>
+      <div class="card-meta" style="text-align:center;">Sinirlenip giden: ${report.angryLeft} · İtibar: ★ ${format.formatStars(report.reputation)}</div>
     `;
     els.modalDay.hidden = false;
   }
 
-  function hideDayReportModal() {
-    els.modalDay.hidden = true;
-  }
-
-  function showZabitaModal() {
-    els.modalZabita.hidden = false;
-  }
-
-  function hideZabitaModal() {
-    els.modalZabita.hidden = true;
-  }
-
-  function showSettingsModal(paused) {
-    resetArmed = false;
-    els.btnResetConfirm.hidden = true;
-    els.btnResetArm.hidden = false;
-    els.btnTogglePause.textContent = paused ? 'Oyunu Sürdür' : 'Oyunu Duraklat';
-    els.settingsStatus.textContent = paused
-      ? 'Oyun duraklatıldı. Süre ve müşteri sabrı bekliyor.'
-      : 'Oyun çalışıyor. İlerleme otomatik kaydedilir (v2).';
-    els.modalSettings.hidden = false;
-  }
-
-  function hideSettingsModal() {
-    els.modalSettings.hidden = true;
-  }
-
-  function render(state, stats) {
-    renderHudAndBadges(state, stats);
-    if (activeTab === 'stations') updateStationsPane(state, stats);
-    else if (activeTab === 'stock') updateStockPane(state, stats);
-    else if (activeTab === 'staff') updateStaffPane(state, stats);
-    else if (activeTab === 'shop') updateShopPane(state, stats);
-  }
-
-  function forceRebuild() {
-    stationStructKey = '';
-    staffStructKey = '';
-    shopStructKey = '';
+  function render(state, stats, seatedCount, totalSeats, activeEv) {
+    renderHud(state, stats, seatedCount, totalSeats, activeEv);
+    if (activeTab === 'stations') updateStations(state, stats);
+    else if (activeTab === 'tables') updateTables(state);
+    else if (activeTab === 'stock') updateStock(state, stats);
+    else if (activeTab === 'staff') updateStaff(state, stats);
   }
 
   function init(opts) {
     handlers = opts || {};
     els.hudMoney = q('hud-money');
-    els.hudBranch = q('hud-branch');
+    els.btnBranchModal = q('btn-branch-modal');
     els.hudClock = q('hud-clock');
     els.hudRep = q('hud-rep');
     els.phasePill = q('phase-pill');
+    els.seatPill = q('seat-pill');
+    els.eventBanner = q('event-banner');
+    els.eventBannerText = q('event-banner-text');
+    els.eventBannerBar = q('event-banner-bar');
     els.btnMute = q('btn-mute');
     els.btnSettings = q('btn-settings');
     els.tabPanel = q('tab-panel');
     els.panes = {
       stations: q('pane-stations'),
+      tables: q('pane-tables'),
       stock: q('pane-stock'),
       staff: q('pane-staff'),
-      shop: q('pane-shop'),
     };
     els.badges = {
       stations: q('badge-stations'),
+      tables: q('badge-tables'),
       stock: q('badge-stock'),
       staff: q('badge-staff'),
-      shop: q('badge-shop'),
     };
     els.navBtns = Array.from(document.querySelectorAll('.nav-btn[data-tab]'));
     els.modalDay = q('modal-day');
     els.dayModalTitle = q('day-modal-title');
     els.dayModalBody = q('day-modal-body');
     els.btnDayContinue = q('btn-day-continue');
+    els.modalBranch = q('modal-branch');
+    els.branchModalBody = q('branch-modal-body');
+    els.btnBranchClose = q('btn-branch-close');
     els.modalZabita = q('modal-zabita');
     els.btnZabitaClean = q('btn-zabita-clean');
     els.btnZabitaRisk = q('btn-zabita-risk');
@@ -793,28 +592,26 @@
     els.navBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         setActiveTab(btn.dataset.tab);
-        if (handlers.onTabChange) handlers.onTabChange(btn.dataset.tab);
+        handlers.onTabChange && handlers.onTabChange(btn.dataset.tab);
       });
     });
-
     els.btnMute.addEventListener('click', () => handlers.onToggleMute && handlers.onToggleMute());
     els.btnSettings.addEventListener('click', () => handlers.onOpenSettings && handlers.onOpenSettings());
+    els.btnBranchModal.addEventListener('click', () => handlers.onOpenBranchModal && handlers.onOpenBranchModal());
+    els.btnBranchClose.addEventListener('click', () => { els.modalBranch.hidden = true; });
+    els.eventBanner.addEventListener('click', () => handlers.onEventClick && handlers.onEventClick());
     els.btnDayContinue.addEventListener('click', () => handlers.onDayContinue && handlers.onDayContinue());
     els.btnZabitaClean.addEventListener('click', () => handlers.onZabitaChoice && handlers.onZabitaChoice('clean'));
     els.btnZabitaRisk.addEventListener('click', () => handlers.onZabitaChoice && handlers.onZabitaChoice('risk'));
     els.btnTogglePause.addEventListener('click', () => handlers.onTogglePause && handlers.onTogglePause());
-    els.btnSettingsClose.addEventListener('click', () => {
-      hideSettingsModal();
-      if (handlers.onCloseSettings) handlers.onCloseSettings();
-    });
+    els.btnSettingsClose.addEventListener('click', () => { els.modalSettings.hidden = true; });
     els.btnResetArm.addEventListener('click', () => {
       resetArmed = true;
       els.btnResetArm.hidden = true;
       els.btnResetConfirm.hidden = false;
     });
     els.btnResetConfirm.addEventListener('click', () => {
-      if (!resetArmed) return;
-      if (handlers.onReset) handlers.onReset();
+      if (resetArmed && handlers.onReset) handlers.onReset();
     });
   }
 
@@ -822,13 +619,22 @@
     init,
     render,
     setActiveTab,
-    forceRebuild,
+    forceRebuild: () => { stationKey = ''; tableKey = ''; staffKey = ''; },
     showToast,
+    showBranchModal,
+    hideBranchModal: () => { els.modalBranch.hidden = true; },
     showDayReportModal,
-    hideDayReportModal,
-    showZabitaModal,
-    hideZabitaModal,
-    showSettingsModal,
-    hideSettingsModal,
+    hideDayReportModal: () => { els.modalDay.hidden = true; },
+    showZabitaModal: () => { els.modalZabita.hidden = false; },
+    hideZabitaModal: () => { els.modalZabita.hidden = true; },
+    showSettingsModal: (paused) => {
+      resetArmed = false;
+      els.btnResetArm.hidden = false;
+      els.btnResetConfirm.hidden = true;
+      els.btnTogglePause.textContent = paused ? 'Oyunu Sürdür' : 'Oyunu Duraklat';
+      els.settingsStatus.textContent = paused ? 'Oyun duraklatıldı.' : 'Oyun çalışıyor. Otomatik kayıt aktif (v3).';
+      els.modalSettings.hidden = false;
+    },
+    hideSettingsModal: () => { els.modalSettings.hidden = true; },
   });
 })();
