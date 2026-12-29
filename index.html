@@ -6,30 +6,38 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#bae6fd">
+  <meta name="theme-color" content="#87cefa">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <title>Mahalle Fırını &amp; Çay Ocağı</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ef4444'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23fde047' stroke-width='4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/base.css?v=4.0.3">
+  <title>Mahalle Fırını &amp; Çay Ocağı 3D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ea580c'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23fde047' stroke-width='4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/base.css?v=5.0.1">
 </head>
 <body>
-  <!-- 100% Full-Screen Live 3/4 Isometric Bakery & Cafe Scene -->
-  <canvas id="game-canvas" class="game-canvas" aria-label="Canlı fırın sahnesi"></canvas>
+  <!-- 100% Full-Screen Three.js WebGL 3D Scene -->
+  <canvas id="game-canvas" class="game-canvas" aria-label="3D Mahalle Fırını Sahnesi"></canvas>
+
+  <!-- Floating 3D-Projected Cash Feedback Layer -->
+  <div id="floater-layer" class="floater-layer overlay" aria-hidden="true"></div>
+
+  <!-- Dynamic Transparent Virtual Joystick -->
+  <div id="joy-ring" class="joy-ring overlay" hidden aria-hidden="true">
+    <div id="joy-knob" class="joy-knob"></div>
+  </div>
 
   <!-- Minimal Floating Top HUD Pills -->
-  <header class="hud-overlay">
+  <header class="hud-overlay overlay">
     <div id="pill-cash" class="pill-cash">
       <span class="coin-dot">₺</span>
       <span id="cash-val">45₺</span>
     </div>
 
-    <div class="pill-branch">
-      <div id="branch-label" class="branch-label">Ümraniye · Sv.1</div>
-      <div class="branch-bar"><div id="branch-fill" class="branch-fill"></div></div>
+    <div class="pill-zone">
+      <div id="zone-label" class="zone-label">Bölge 1/5 · %0</div>
+      <div class="zone-bar"><div id="zone-fill" class="zone-fill"></div></div>
     </div>
 
     <div class="hud-btns">
-      <button id="btn-upgrade" class="icon-pill accent" type="button" aria-label="Karakter yükseltmeleri">
+      <button id="btn-upgrade" class="icon-pill accent" type="button" aria-label="Yükseltmeler">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m12 3 8 9h-5v9H9v-9H4z"/>
         </svg>
@@ -51,34 +59,36 @@
     </div>
   </header>
 
-  <div class="joy-hint">Sürükle &amp; Yürü · Ürünleri Kasaya Taşı</div>
-  <div id="toast-region" class="toast-region" aria-hidden="true"></div>
+  <div class="joy-hint overlay">Sürükle &amp; Yürü · 3D Ürünleri Kasaya Taşı</div>
+  <div id="toast-region" class="toast-region overlay" aria-hidden="true"></div>
 
-  <!-- Tiny Corner Character Upgrade Modal -->
-  <div id="modal-upgrade" class="modal-backdrop" hidden role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-title">Karakter Yükselt</div>
+  <!-- Upgrade Modal (Speed / Capacity / Income / Staff Speed) -->
+  <div id="modal-upgrade" class="modal-backdrop overlay" hidden role="dialog" aria-modal="true">
+    <div class="modal-card overlay">
+      <div class="modal-title">Dükkân &amp; Karakter Yükselt</div>
       <div id="upgrade-body" class="up-list"></div>
       <button id="btn-upgrade-close" class="modal-btn" type="button">Tamam</button>
     </div>
   </div>
 
   <!-- Settings Modal -->
-  <div id="modal-settings" class="modal-backdrop" hidden role="dialog" aria-modal="true">
-    <div class="modal-card">
+  <div id="modal-settings" class="modal-backdrop overlay" hidden role="dialog" aria-modal="true">
+    <div class="modal-card overlay">
       <div class="modal-title">Ayarlar</div>
-      <p style="font-size:13px;text-align:center;color:#475569;font-weight:600;">Oyun ilerlemesi otomatik kaydedilir (v4).</p>
+      <p style="font-size:13px;text-align:center;color:#64748b;font-weight:600;">3D ilerlemen otomatik kaydedilir (v5).</p>
       <button id="btn-reset-arm" class="modal-btn danger" type="button">Oyunu Sıfırla</button>
       <button id="btn-reset-confirm" class="modal-btn danger" type="button" hidden>Emin misin? Tüm Kayıt Silinecek!</button>
       <button id="btn-settings-close" class="modal-btn" type="button">Kapat</button>
     </div>
   </div>
 
-  <!-- Classic defer script order with v4.0.0 cache busting -->
-  <script defer src="js/config.js?v=4.0.3"></script>
-  <script defer src="js/audio.js?v=4.0.3"></script>
-  <script defer src="js/storage.js?v=4.0.3"></script>
-  <script defer src="js/renderer.js?v=4.0.3"></script>
-  <script defer src="js/game.js?v=4.0.3"></script>
+  <!-- Local Three.js WebGL Engine + Modular v5 3D Scripts -->
+  <script defer src="js/vendor/three.min.js?v=5.0.1"></script>
+  <script defer src="js/config.js?v=5.0.1"></script>
+  <script defer src="js/audio.js?v=5.0.1"></script>
+  <script defer src="js/storage.js?v=5.0.1"></script>
+  <script defer src="js/meshes3d.js?v=5.0.1"></script>
+  <script defer src="js/world3d.js?v=5.0.1"></script>
+  <script defer src="js/game.js?v=5.0.1"></script>
 </body>
 </html>
