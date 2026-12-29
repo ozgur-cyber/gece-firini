@@ -3,108 +3,119 @@
 
   const Firin = (window.Firin = window.Firin || {});
   const config = Firin.config;
-  const stateMod = Firin.state;
 
-  const SAVE_KEY = 'gece_firini_save_v3';
-  let lastSavedAt = 0;
+  const SAVE_KEY = 'gece_firini_save_v4';
   let resetting = false;
 
+  function createInitialState(keepMuted) {
+    const padPaid = Object.create(null);
+    const unlocked = {
+      stations: { oven1: true, oven2: false, semaver: true },
+      tables: { table1: true, table2: false, table3: false, table4: false },
+      staff: { cirak: false, garson: false, kasiyer: false, cayci: false },
+      window: false,
+    };
+    config.PADS.forEach((p) => { padPaid[p.id] = 0; });
+
+    return {
+      schemaVersion: 4,
+      cash: 45, // Fast satisfying start: serve 1-2 customers & immediately afford first floor pad!
+      totalEarned: 0,
+      branchIndex: 0,
+      unlocked,
+      padPaid,
+      upgrades: { speed: 0, capacity: 0, income: 0 },
+      stats: {
+        served: 0,
+        cleaned: 0,
+        collected: 0,
+      },
+      settings: { soundMuted: Boolean(keepMuted) },
+      savedAt: Date.now(),
+    };
+  }
+
   function sanitize(raw) {
-    if (!raw || typeof raw !== 'object' || raw.schemaVersion !== 3) return null;
-    const base = stateMod.createInitialState(Date.now(), {
-      soundMuted: Boolean(raw.settings && raw.settings.soundMuted),
-      branchIndex: Number(raw.branchIndex) || 0,
-      totalPrestiges: Number(raw.totalPrestiges) || 0,
-      lifetimeEarned: Number(raw.lifetimeEarned) || 0,
-    });
-
-    if (Number.isFinite(raw.cash)) base.cash = Math.round(raw.cash);
-    if (Number.isFinite(raw.day) && raw.day >= 1) base.day = Math.floor(raw.day);
-    if (Number.isFinite(raw.dayTimeSec)) base.dayTimeSec = Math.max(0, Math.min(config.DAY_DURATION_SEC, raw.dayTimeSec));
-    if (Number.isFinite(raw.reputation)) base.reputation = Math.max(1, Math.min(5, raw.reputation));
-    if (Number.isFinite(raw.debtDays)) base.debtDays = Math.max(0, Math.floor(raw.debtDays));
-    if (Number.isFinite(raw.runEarned)) base.runEarned = Math.max(0, Math.round(raw.runEarned));
-    if (Number.isFinite(raw.furnitureTier)) base.furnitureTier = Math.max(1, Math.min(config.FURNITURE_TIERS.length, Math.floor(raw.furnitureTier)));
-
-    config.STATIONS.forEach((s) => {
-      if (raw.levels && Number.isFinite(raw.levels[s.id])) base.levels[s.id] = Math.max(0, Math.floor(raw.levels[s.id]));
-      if (raw.prices && Number.isFinite(raw.prices[s.id])) base.prices[s.id] = Math.max(s.minPrice, Math.min(s.maxPrice, Math.round(raw.prices[s.id])));
-      if (raw.heat && Number.isFinite(raw.heat[s.id])) base.heat[s.id] = Math.max(22, Math.min(100, raw.heat[s.id]));
-    });
-    config.MATERIALS.forEach((m) => {
-      if (raw.stock && Number.isFinite(raw.stock[m.id])) base.stock[m.id] = Math.max(0, Math.floor(raw.stock[m.id]));
-      if (raw.wholesalePrices && Number.isFinite(raw.wholesalePrices[m.id])) base.wholesalePrices[m.id] = Math.max(2, Math.round(raw.wholesalePrices[m.id]));
-    });
-    config.TABLES.forEach((t) => {
-      if (raw.tables && raw.tables[t.id]) {
-        base.tables[t.id] = {
-          unlocked: Boolean(raw.tables[t.id].unlocked),
-          dirty: Boolean(raw.tables[t.id].dirty),
-          dirtyPlates: Math.max(0, Math.floor(Number(raw.tables[t.id].dirtyPlates) || 0)),
-          tipsPending: Math.max(0, Math.round(Number(raw.tables[t.id].tipsPending) || 0)),
-        };
+    if (!raw || typeof raw !== 'object' || raw.schemaVersion !== 4) return null;
+    const base = createInitialState(Boolean(raw.settings && raw.settings.soundMuted));
+    if (Number.isFinite(raw.cash)) base.cash = Math.max(0, Math.round(raw.cash));
+    if (Number.isFinite(raw.totalEarned)) base.totalEarned = Math.max(0, Math.round(raw.totalEarned));
+    if (Number.isFinite(raw.branchIndex)) {
+      base.branchIndex = Math.max(0, Math.min(config.BRANCHES.length - 1, Math.floor(raw.branchIndex)));
+    }
+    if (raw.unlocked && typeof raw.unlocked === 'object') {
+      if (raw.unlocked.stations) {
+        Object.keys(base.unlocked.stations).forEach((k) => {
+          base.unlocked.stations[k] = Boolean(raw.unlocked.stations[k]);
+        });
       }
-    });
-    config.DECOR_UPGRADES.forEach((d) => {
-      if (raw.decor && raw.decor[d.id]) base.decor[d.id] = true;
-    });
-    config.STAFF.forEach((p) => {
-      if (raw.staff && raw.staff[p.id]) {
-        base.staff[p.id] = {
-          hired: Boolean(raw.staff[p.id].hired),
-          fatigue: Math.max(0, Math.min(100, Number(raw.staff[p.id].fatigue) || 0)),
-          resting: Boolean(raw.staff[p.id].resting),
-        };
+      if (raw.unlocked.tables) {
+        Object.keys(base.unlocked.tables).forEach((k) => {
+          base.unlocked.tables[k] = Boolean(raw.unlocked.tables[k]);
+        });
       }
-    });
-    config.QUESTS.forEach((q) => {
-      if (raw.claimedQuests && raw.claimedQuests[q.id]) base.claimedQuests[q.id] = true;
-    });
-    if (raw.today && typeof raw.today === 'object') {
-      Object.keys(base.today).forEach((k) => { if (Number.isFinite(raw.today[k])) base.today[k] = Math.max(0, Math.round(raw.today[k])); });
+      if (raw.unlocked.staff) {
+        Object.keys(base.unlocked.staff).forEach((k) => {
+          base.unlocked.staff[k] = Boolean(raw.unlocked.staff[k]);
+        });
+      }
+      base.unlocked.window = Boolean(raw.unlocked.window);
+    }
+    if (raw.padPaid && typeof raw.padPaid === 'object') {
+      config.PADS.forEach((p) => {
+        if (Number.isFinite(raw.padPaid[p.id])) {
+          base.padPaid[p.id] = Math.max(0, Math.min(p.cost, Math.round(raw.padPaid[p.id])));
+        }
+      });
+    }
+    if (raw.upgrades && typeof raw.upgrades === 'object') {
+      Object.keys(base.upgrades).forEach((k) => {
+        if (Number.isFinite(raw.upgrades[k])) {
+          const maxLv = config.CHAR_UPGRADES[k].costs.length;
+          base.upgrades[k] = Math.max(0, Math.min(maxLv, Math.floor(raw.upgrades[k])));
+        }
+      });
     }
     if (raw.stats && typeof raw.stats === 'object') {
-      Object.keys(base.stats).forEach((k) => { if (Number.isFinite(raw.stats[k])) base.stats[k] = Math.max(0, Math.round(raw.stats[k])); });
+      Object.keys(base.stats).forEach((k) => {
+        if (Number.isFinite(raw.stats[k])) base.stats[k] = Math.max(0, Math.floor(raw.stats[k]));
+      });
     }
-    base.lastExitAt = Number.isFinite(raw.lastExitAt) ? raw.lastExitAt : Date.now();
     return base;
   }
 
-  function loadGame() {
+  function load() {
     try {
       const txt = window.localStorage.getItem(SAVE_KEY);
-      if (!txt) return { state: stateMod.createInitialState(Date.now()), isNew: true };
+      if (!txt) return createInitialState(false);
       const clean = sanitize(JSON.parse(txt));
-      if (!clean) return { state: stateMod.createInitialState(Date.now()), isNew: true };
-      lastSavedAt = clean.lastExitAt;
-      return { state: clean, isNew: false };
+      return clean || createInitialState(false);
     } catch (_) {
-      return { state: stateMod.createInitialState(Date.now()), isNew: true };
+      return createInitialState(false);
     }
   }
 
-  function saveGame(state) {
+  function save(state) {
     if (resetting || !state) return false;
     try {
-      state.lastExitAt = Date.now();
+      state.savedAt = Date.now();
       window.localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-      lastSavedAt = state.lastExitAt;
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  function clearGame() {
+  function clear() {
     try { window.localStorage.removeItem(SAVE_KEY); return true; } catch (_) { return false; }
   }
 
   Firin.storage = Object.freeze({
     SAVE_KEY,
-    loadGame,
-    saveGame,
-    clearGame,
-    getLastSavedAt: () => lastSavedAt,
+    createInitialState,
+    load,
+    save,
+    clear,
     setResetting: (v) => { resetting = Boolean(v); },
   });
 })();
