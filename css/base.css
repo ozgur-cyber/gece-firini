@@ -71,8 +71,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) 10px calc(var(--safe-left) + 12px);
+  gap: 5px;
+  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 8px) 10px calc(var(--safe-left) + 8px);
   pointer-events: none;
 }
 
@@ -84,13 +84,13 @@ button {
 .pill-cash {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   background: rgba(255, 255, 255, 0.95);
   border: 1.5px solid rgba(15, 23, 42, 0.12);
   border-radius: 999px;
-  padding: 6px 13px 6px 8px;
+  padding: 5px 9px 5px 6px;
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 900;
   color: #15803d;
   font-variant-numeric: tabular-nums;
@@ -105,12 +105,12 @@ button {
 }
 
 .coin-dot {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: linear-gradient(180deg, #4ade80, #16a34a);
   color: #ffffff;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 900;
   display: inline-flex;
   align-items: center;
@@ -122,18 +122,18 @@ button {
   flex: 1 1 auto;
   flex-shrink: 1;
   min-width: 0;
-  max-width: 162px;
+  max-width: 170px;
   background: rgba(255, 255, 255, 0.95);
   border: 1.5px solid rgba(15, 23, 42, 0.12);
   border-radius: 999px;
-  padding: 5px 11px 6px;
+  padding: 5px 9px 6px;
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 .zone-label {
-  font-size: 11px;
+  font-size: 10.2px;
   font-weight: 800;
   text-align: center;
   color: var(--ink);
@@ -159,13 +159,13 @@ button {
 .hud-btns {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .icon-pill {
-  width: 38px;
-  height: 38px;
-  border-radius: 13px;
+  width: 35px;
+  height: 35px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.95);
   border: 1.5px solid rgba(15, 23, 42, 0.12);
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
@@ -361,7 +361,7 @@ button {
 
 .modal-btn {
   width: 100%;
-  padding: 12px;
+  padding: 11px;
   border-radius: 14px;
   background: linear-gradient(180deg, #fbbf24, #f59e0b);
   font-size: 14px;
@@ -373,4 +373,130 @@ button {
   background: linear-gradient(180deg, #f87171, #ef4444);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(239, 68, 68, 0.28);
+}
+
+/* Floating Chapter Ready CTA */
+.chapter-cta {
+  position: fixed;
+  bottom: calc(var(--safe-bottom) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: calc(100vw - 32px);
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fde047, #f59e0b);
+  border: 2px solid #ffffff;
+  color: #1e293b;
+  font-size: 13.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.42);
+  animation: chapterPulse 1.4s ease-in-out infinite;
+}
+@keyframes chapterPulse {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50%      { transform: translateX(-50%) scale(1.05); }
+}
+
+/* Compact Chapter Progress Card inside Upgrade Modal */
+.chapter-card {
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fffbeb, #fef3c7);
+  border: 1.5px solid #fcd34d;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.chapter-card.ready {
+  background: linear-gradient(145deg, #ecfdf5, #d1fae5);
+  border-color: #34d399;
+}
+.ch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ch-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ch-mult {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 900;
+  background: #1e293b;
+  color: #fde047;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.ch-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+}
+.ch-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #1e293b;
+}
+.ch-ok {
+  color: #15803d;
+}
+.ch-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ch-bar-row {
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #334155;
+}
+.ch-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+.ch-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #3b82f6;
+  transition: width 220ms ease;
+}
+.ch-fill.gold { background: #f59e0b; }
+.ch-fill.ok { background: #16a34a; }
+.ch-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #0f172a;
+}
+.ch-btn {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #22c55e, #16a34a);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.35);
+}
+.ch-btn:disabled {
+  background: rgba(15, 23, 42, 0.1);
+  color: #64748b;
+  box-shadow: none;
 }

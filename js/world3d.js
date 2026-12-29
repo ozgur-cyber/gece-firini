@@ -11,6 +11,7 @@
   let camera = null;
   let sunLight = null;
   let sunTarget = null;
+  let grassMesh = null;
 
   const camTarget = new THREE.Vector3(0, 0.45, 1.0);
   let portraitDistBoost = 1.0;
@@ -83,6 +84,7 @@
     grass.rotation.x = -Math.PI / 2;
     grass.position.y = -0.08;
     grass.receiveShadow = true;
+    grassMesh = grass;
     scene.add(grass);
 
     // Broad sunlit stone street & sidewalk promenade around shop
@@ -511,7 +513,8 @@
       const vis = visSet.has(pCfg.id);
       pv.root.visible = vis;
       if (!vis) return;
-      pv.updateProgress(padPaid[pCfg.id] || 0);
+      const padCost = (syncData.padCosts && syncData.padCosts[pCfg.id]) || pCfg.cost;
+      pv.updateProgress(padPaid[pCfg.id] || 0, padCost);
       pv.signMesh.position.y = 0.68 + Math.sin(t * 3.8 + pCfg.x) * 0.045;
     });
 
@@ -649,10 +652,20 @@
     };
   }
 
+  function setChapterTheme(chapter) {
+    if (!chapter || !scene) return;
+    if (scene.background) scene.background.setHex(chapter.skyHex);
+    if (scene.fog && scene.fog.color) scene.fog.color.setHex(chapter.skyHex);
+    if (grassMesh && grassMesh.material && grassMesh.material.color) {
+      grassMesh.material.color.setHex(chapter.grassHex);
+    }
+  }
+
   Firin.world3d = Object.freeze({
     init,
     resize,
     updateWorld,
+    setChapterTheme,
     syncCarryStack,
     spawnFlight,
     spawnConfetti,

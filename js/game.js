@@ -56,10 +56,14 @@
     const v = config.UPGRADES.capacity.values;
     return v[Math.min(v.length - 1, state.upgrades.capacity || 0)];
   }
+  function getPadCost(pad) {
+    return config.getPadCost(pad, state.chapterIndex);
+  }
   function getIncomeMult() {
     const v = config.UPGRADES.income.values;
+    const ch = config.getChapter(state.chapterIndex);
     const zoneBonus = 1 + (Object.values(state.unlocked.zones).filter(Boolean).length - 1) * 0.12;
-    return v[Math.min(v.length - 1, state.upgrades.income || 0)] * zoneBonus;
+    return v[Math.min(v.length - 1, state.upgrades.income || 0)] * zoneBonus * ch.mult;
   }
   function getStaffSpeedMult() {
     const v = config.UPGRADES.staff.speedMult;
@@ -156,7 +160,13 @@
       const def = config.STAFF_DEFS[id];
       const view = meshes.createCharacterMesh({
         isChef: id === 'usta',
-        isStaff: id !== 'usta',
+        isStaff: id !== 'usta' && !def.isSuit,
+        isSuit: Boolean(def.isSuit),
+        suitColor: def.suitColor,
+        tieColor: def.tieColor,
+        tieStyle: def.tieStyle,
+        goldPin: Boolean(def.goldPin),
+        hairColor: def.hairColor,
         shirt: def.shirt,
         hat: def.hat,
         apron: def.apron,
@@ -216,19 +226,85 @@
     setTimeout(() => { if (d.parentNode) d.remove(); }, 2200);
   }
 
+  function getChapterStatus() {
+    const ch = config.getChapter(state.chapterIndex);
+    const nextCh = state.chapterIndex < config.CHAPTERS.length - 1 ? config.CHAPTERS[state.chapterIndex + 1] : null;
+    const totalPads = config.PADS.length;
+    const donePads = config.PADS.filter((p) => (state.padPaid[p.id] || 0) >= getPadCost(p)).length;
+    const allPadsDone = donePads >= totalPads;
+    const targetEarned = ch.targetEarned || 0;
+    const chapterEarned = state.chapterEarned || 0;
+    const earnedOk = targetEarned > 0 && chapterEarned >= targetEarned;
+    const canAdvance = Boolean(nextCh && allPadsDone && earnedOk);
+    return {
+      chapter: ch,
+      nextChapter: nextCh,
+      donePads,
+      totalPads,
+      allPadsDone,
+      chapterEarned,
+      targetEarned,
+      earnedOk,
+      canAdvance,
+      isMaxChapter: !nextCh,
+    };
+  }
+
+  function applyChapterTheme() {
+    const ch = config.getChapter(state.chapterIndex);
+    world3d.setChapterTheme(ch);
+    const hex = `#${ch.skyHex.toString(16).padStart(6, '0')}`;
+    document.body.style.background = hex;
+    document.documentElement.style.background = hex;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', hex);
+  }
+
+  function advanceChapter() {
+    const st = getChapterStatus();
+    if (!st.canAdvance || !st.nextChapter) return false;
+    const prevCh = st.chapter;
+    const nextCh = st.nextChapter;
+    if (!Array.isArray(state.completedChapters)) state.completedChapters = [];
+    if (!state.completedChapters.includes(prevCh.id)) state.completedChapters.push(prevCh.id);
+
+    state.chapterIndex += 1;
+    state.chapterEarned = 0;
+    state.cash = nextCh.startCash;
+
+    config.ZONES.forEach((z) => { state.unlocked.zones[z.id] = Boolean(z.unlockedByDefault); });
+    Object.keys(config.STATIONS).forEach((k) => { state.unlocked.stations[k] = Boolean(config.STATIONS[k].unlockedByDefault); });
+    config.TABLES.forEach((t) => { state.unlocked.tables[t.id] = Boolean(t.unlockedByDefault); });
+    Object.keys(config.STAFF_DEFS).forEach((k) => { state.unlocked.staff[k] = false; });
+    config.PADS.forEach((p) => { state.padPaid[p.id] = 0; });
+
+    applyChapterTheme();
+    resetRuntimeWorld();
+    spawnCustomer(false);
+    spawnCustomer(false);
+    audio.playUnlockFanfare(true);
+    world3d.spawnConfetti(player.x, player.z, '#f59e0b', 36);
+    if (els.modalUpgrade) els.modalUpgrade.hidden = true;
+    showToast(`Bölüm ${nextCh.num}: ${nextCh.name} açıldı! (×${nextCh.mult})`);
+    storage.save(state);
+    updateHud();
+    return true;
+  }
+
   function isPadVisible(pad) {
-    if ((state.padPaid[pad.id] || 0) >= pad.cost) return false;
+    if ((state.padPaid[pad.id] || 0) >= getPadCost(pad)) return false;
     if (pad.requiresZone && !state.unlocked.zones[pad.requiresZone]) return false;
     if (pad.requires) {
       const reqPad = config.PADS.find((x) => x.id === pad.requires);
-      if (reqPad && (state.padPaid[reqPad.id] || 0) < reqPad.cost) return false;
+      if (reqPad && (state.padPaid[reqPad.id] || 0) < getPadCost(reqPad)) return false;
     }
     if (!state.unlocked.zones[pad.zone]) return false;
     return true;
   }
 
   function completePad(pad) {
-    state.padPaid[pad.id] = pad.cost;
+    const cost = getPadCost(pad);
+    state.padPaid[pad.id] = cost;
     state.stats.padsOpened = (state.stats.padsOpened || 0) + 1;
     const u = pad.unlock;
     let isZone = false;
@@ -267,7 +343,14 @@
     audio.playUnlockFanfare(isZone);
     world3d.spawnConfetti(pad.x, pad.z, pad.color, isZone ? 28 : 18);
     spawnScreenFloater(`${pad.title}!`, pad.x, 1.4, pad.z, pad.color);
-    showToast(`${pad.title} açıldı!`);
+    const chSt = getChapterStatus();
+    if (chSt.canAdvance && chSt.nextChapter) {
+      showToast(`Yeni Bölüm Hazır: ${chSt.nextChapter.name}!`);
+    } else if (chSt.allPadsDone && chSt.nextChapter) {
+      showToast(`Tüm alanlar açıldı! Hedef: ${chSt.targetEarned.toLocaleString('tr-TR')}₺`);
+    } else {
+      showToast(`${pad.title} açıldı!`);
+    }
     storage.save(state);
     updateHud();
   }
@@ -276,6 +359,7 @@
     const v = Math.max(1, Math.round(amt));
     state.cash += v;
     state.totalEarned += v;
+    state.chapterEarned = (state.chapterEarned || 0) + v;
     if (els.cashPill) {
       els.cashPill.classList.remove('pop');
       void els.cashPill.offsetWidth;
@@ -560,6 +644,7 @@
     let standingOnPad = false;
     for (let i = 0; i < visPads.length; i++) {
       const pad = visPads[i];
+      const padCost = getPadCost(pad);
       const inside =
         Math.abs(player.x - pad.x) <= pad.w * 0.5 + 0.35 &&
         Math.abs(player.z - pad.z) <= pad.d * 0.5 + 0.35;
@@ -568,8 +653,8 @@
       padAcc += dt;
       if (padAcc >= 0.05) {
         padAcc = 0;
-        const rem = pad.cost - (state.padPaid[pad.id] || 0);
-        const chunk = Math.min(rem, state.cash, Math.max(8, Math.ceil(pad.cost / 18)));
+        const rem = padCost - (state.padPaid[pad.id] || 0);
+        const chunk = Math.min(rem, state.cash, Math.max(8, Math.ceil(padCost / 18)));
         if (chunk > 0) {
           state.cash -= chunk;
           state.padPaid[pad.id] = (state.padPaid[pad.id] || 0) + chunk;
@@ -580,7 +665,7 @@
             0.18
           );
           audio.playPadTick();
-          if (state.padPaid[pad.id] >= pad.cost) {
+          if (state.padPaid[pad.id] >= padCost) {
             completePad(pad);
           }
         }
@@ -589,86 +674,145 @@
     }
     if (!standingOnPad) padAcc = 0;
 
-    // 8. Autonomous 3D Helpers AI
+    // 8. Autonomous 3D Helpers AI (10 purchasable staff — suited waiters + carriers + cashier)
     const sMult = getStaffSpeedMult();
     const sCap = getStaffCap();
+
+    function pickDirtyTable(actor, preferredZones) {
+      const dirtyAll = config.TABLES.filter((t) => state.unlocked.tables[t.id] && tableRuntime[t.id].dirty);
+      if (!dirtyAll.length) return null;
+      const taken = new Set(staffActors.filter((s) => s !== actor && s.targetTableId).map((s) => s.targetTableId));
+      const freePreferred = dirtyAll.filter((t) => preferredZones.includes(t.zone) && !taken.has(t.id));
+      const pool = freePreferred.length ? freePreferred : dirtyAll.filter((t) => !taken.has(t.id));
+      const list = pool.length ? pool : dirtyAll;
+      let best = list[0];
+      let bestD = Infinity;
+      list.forEach((t) => {
+        const d = Math.hypot(t.x - actor.x, t.z - actor.z);
+        if (d < bestD) { bestD = d; best = t; }
+      });
+      return best;
+    }
+
+    function runCarrier(a, stationIds, preferExpress, sp) {
+      const candidateIds = Object.keys(config.STATIONS).filter((sid) => {
+        if (!state.unlocked.stations[sid]) return false;
+        return !stationIds || stationIds.includes(sid);
+      });
+      let bestStation = null;
+      let lowestStock = Infinity;
+      candidateIds.forEach((sid) => {
+        const st = config.STATIONS[sid];
+        if ((stationTrays[sid] || 0) <= 0) return;
+        if (a.stack.length > 0 && a.stack[0] !== st.product) return;
+        const sc = preferExpress && state.unlocked.zones[3]
+          ? (expressStock[st.product] || 0)
+          : (mainStock[st.product] || 0) + (state.unlocked.zones[3] ? (expressStock[st.product] || 0) : 0);
+        if (sc < lowestStock) {
+          lowestStock = sc;
+          bestStation = st;
+        }
+      });
+
+      if (a.stack.length < sCap && bestStation) {
+        if (steerToward(a, bestStation.trayX, bestStation.trayZ + 0.7, sp, dt) && a.cd <= 0) {
+          stationTrays[bestStation.id]--;
+          a.stack.push(bestStation.product);
+          world3d.syncCarryStack(a.view.carryGroup, a.stack);
+          a.cd = 0.14;
+        }
+        return true;
+      }
+      if (a.stack.length > 0) {
+        const prod = a.stack[a.stack.length - 1];
+        const toExpress = state.unlocked.zones[3] && (
+          preferExpress
+            ? (expressStock[prod] || 0) <= (mainStock[prod] || 0) + 4
+            : (expressStock[prod] || 0) < (mainStock[prod] || 0)
+        );
+        const dropTarget = toExpress ? config.EXPRESS_COUNTER : config.MAIN_COUNTER;
+        if (steerToward(a, dropTarget.dropX, dropTarget.dropZ, sp, dt) && a.cd <= 0) {
+          const it = a.stack.pop();
+          if (toExpress) expressStock[it] = (expressStock[it] || 0) + 1;
+          else mainStock[it] = (mainStock[it] || 0) + 1;
+          world3d.syncCarryStack(a.view.carryGroup, a.stack);
+          a.cd = 0.1;
+        }
+        return true;
+      }
+      return false;
+    }
+
     staffActors.forEach((a) => {
       a.cd = Math.max(0, a.cd - dt);
       const sp = a.def.baseSpeed * sMult;
 
-      if (a.id === 'cirak' || a.id === 'cayci' || a.id === 'usta') {
-        // Choose relevant unlocked stations for this helper
-        const candidateIds = Object.keys(config.STATIONS).filter((sid) => {
-          if (!state.unlocked.stations[sid]) return false;
-          if (a.id === 'cayci') return sid === 'semaver' || sid === 'pogaca_oven';
-          if (a.id === 'usta') return sid === 'borek_oven' || sid === 'kunefe_hearth' || sid === 'simit_oven';
-          return sid === 'simit_oven' || sid === 'pogaca_oven' || sid === 'semaver';
-        });
-
-        // Pick station whose product has lowest counter stock and has tray items ready
-        let bestStation = null;
-        let lowestStock = Infinity;
-        candidateIds.forEach((sid) => {
-          const st = config.STATIONS[sid];
-          if ((stationTrays[sid] || 0) <= 0) return;
-          if (a.stack.length > 0 && a.stack[0] !== st.product) return;
-          const sc = (mainStock[st.product] || 0) + (state.unlocked.zones[3] ? (expressStock[st.product] || 0) : 0);
-          if (sc < lowestStock) {
-            lowestStock = sc;
-            bestStation = st;
-          }
-        });
-
-        if (a.stack.length < sCap && bestStation) {
-          if (steerToward(a, bestStation.trayX, bestStation.trayZ + 0.7, sp, dt) && a.cd <= 0) {
-            stationTrays[bestStation.id]--;
-            a.stack.push(bestStation.product);
-            world3d.syncCarryStack(a.view.carryGroup, a.stack);
-            a.cd = 0.14;
-          }
-        } else if (a.stack.length > 0) {
-          const prod = a.stack[a.stack.length - 1];
-          const toExpress =
-            state.unlocked.zones[3] &&
-            (expressStock[prod] || 0) < (mainStock[prod] || 0);
-          const dropTarget = toExpress ? config.EXPRESS_COUNTER : config.MAIN_COUNTER;
-          if (steerToward(a, dropTarget.dropX, dropTarget.dropZ, sp, dt) && a.cd <= 0) {
-            const it = a.stack.pop();
-            if (toExpress) expressStock[it] = (expressStock[it] || 0) + 1;
-            else mainStock[it] = (mainStock[it] || 0) + 1;
-            world3d.syncCarryStack(a.view.carryGroup, a.stack);
-            a.cd = 0.1;
-          }
-        } else {
+      if (a.id === 'cirak') {
+        a.targetTableId = null;
+        if (!runCarrier(a, ['simit_oven', 'pogaca_oven', 'semaver'], false, sp)) {
           steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
         }
-      } else if (a.id === 'garson') {
-        const dirtyTable = config.TABLES.find((t) => state.unlocked.tables[t.id] && tableRuntime[t.id].dirty);
-        if (dirtyTable) {
+      } else if (a.id === 'cirak2') {
+        a.targetTableId = null;
+        if (!runCarrier(a, ['simit_oven', 'pogaca_oven', 'semaver', 'borek_oven'], false, sp)) {
+          steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
+        }
+      } else if (a.id === 'cayci') {
+        a.targetTableId = null;
+        if (!runCarrier(a, ['semaver', 'pogaca_oven'], false, sp)) {
+          steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
+        }
+      } else if (a.id === 'usta') {
+        a.targetTableId = null;
+        if (!runCarrier(a, ['borek_oven', 'kunefe_hearth', 'simit_oven'], false, sp)) {
+          steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
+        }
+      } else if (a.id === 'komi') {
+        a.targetTableId = null;
+        if (!runCarrier(a, null, true, sp)) {
+          steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
+        }
+      } else if (a.id === 'garson' || a.id === 'garson2' || a.id === 'garson3' || a.id === 'garson4') {
+        const prefZones =
+          a.id === 'garson' ? [1] :
+          a.id === 'garson2' ? [2, 4] :
+          a.id === 'garson3' ? [5] : [4, 2, 1, 5];
+        const dirtyTable = pickDirtyTable(a, prefZones);
+        if (dirtyTable && a.stack.length === 0) {
           a.targetTableId = dirtyTable.id;
           if (steerToward(a, dirtyTable.x, dirtyTable.z + 1.15, sp, dt)) {
             const rt = tableRuntime[dirtyTable.id];
-            rt.cleanProgress += dt / 0.7;
+            rt.cleanProgress += dt / (a.id === 'garson4' ? 0.52 : 0.68);
             if (rt.cleanProgress >= 1) {
               rt.dirty = false;
               rt.cleanProgress = 0;
               if (rt.tipCash > 0) { addCash(rt.tipCash); rt.tipCash = 0; }
               state.stats.cleaned += 1;
               audio.playClean();
-              world3d.spawnConfetti(dirtyTable.x, dirtyTable.z, '#8b5cf6', 7);
+              world3d.spawnConfetti(dirtyTable.x, dirtyTable.z, a.def.tieColor || '#fbbf24', 7);
               a.targetTableId = null;
             }
           }
         } else {
           a.targetTableId = null;
-          steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
+          // Head waiter (Baş Garson Şef) also helps carry high-value dishes when tables are spotless!
+          if (a.id === 'garson4' && runCarrier(a, ['kunefe_hearth', 'borek_oven', 'semaver', 'simit_oven'], false, sp)) {
+            // handled by runCarrier
+          } else {
+            steerToward(a, a.def.homeX, a.def.homeZ, sp * 0.7, dt);
+          }
         }
       } else {
-        // Kasiyer mans register & auto-banks overflow cash!
+        // Kasiyer (Takımlı) mans register & auto-banks overflow cash!
+        a.targetTableId = null;
         steerToward(a, a.def.homeX, a.def.homeZ, sp, dt);
-        if (mainCash >= 360) {
+        if (mainCash >= 320) {
           addCash(mainCash);
           mainCash = 0;
+        }
+        if (state.unlocked.zones[3] && expressCash >= 320) {
+          addCash(expressCash);
+          expressCash = 0;
         }
       }
 
@@ -829,17 +973,79 @@
 
   function updateHud() {
     if (els.cashVal) els.cashVal.textContent = `${state.cash.toLocaleString('tr-TR')}₺`;
-    const openZones = Object.values(state.unlocked.zones).filter(Boolean).length;
-    const donePads = config.PADS.filter((p) => (state.padPaid[p.id] || 0) >= p.cost).length;
-    const pct = Math.round((donePads / config.PADS.length) * 100);
-    if (els.zoneLabel) els.zoneLabel.textContent = `Bölge ${openZones}/5 · %${pct}`;
-    if (els.zoneFill) els.zoneFill.style.width = `${Math.max(6, pct)}%`;
+    const st = getChapterStatus();
+    const pct = Math.round((st.donePads / st.totalPads) * 100);
+    if (els.zoneLabel) els.zoneLabel.textContent = `B.${st.chapter.num} ${st.chapter.name} · %${pct}`;
+    if (els.zoneFill) {
+      const earnPct = st.targetEarned > 0 ? Math.min(100, Math.round((st.chapterEarned / st.targetEarned) * 100)) : 100;
+      const barPct = st.allPadsDone ? earnPct : pct;
+      els.zoneFill.style.width = `${Math.max(6, barPct)}%`;
+    }
+    if (els.btnChapterReady) {
+      els.btnChapterReady.hidden = !st.canAdvance;
+      if (st.canAdvance && st.nextChapter) {
+        els.btnChapterReady.textContent = `★ Bölüm ${st.nextChapter.num}: ${st.nextChapter.name} Hazır!`;
+      }
+    }
     if (els.btnMute) els.btnMute.setAttribute('aria-pressed', state.settings.soundMuted ? 'true' : 'false');
   }
 
   function renderUpgradeModal() {
     const body = els.upgradeBody;
     body.innerHTML = '';
+
+    // Compact Chapter Progression Card
+    const st = getChapterStatus();
+    const chCard = document.createElement('div');
+    chCard.className = `chapter-card${st.canAdvance ? ' ready' : ''}`;
+    const padPct = Math.round((st.donePads / st.totalPads) * 100);
+    const earnPct = st.targetEarned > 0 ? Math.min(100, Math.round((st.chapterEarned / st.targetEarned) * 100)) : 100;
+    const staffCount = Object.values(state.unlocked.staff).filter(Boolean).length;
+    const totalStaff = Object.keys(config.STAFF_DEFS).length;
+    if (st.isMaxChapter) {
+      chCard.innerHTML = `
+        <div class="ch-head">
+          <span class="ch-title">Bölüm ${st.chapter.num}: ${st.chapter.name}</span>
+          <span class="ch-mult">×${st.chapter.mult.toFixed(1)}</span>
+        </div>
+        <div class="ch-sub">Efsane son şube! · Ekip ${staffCount}/${totalStaff} · Alan ${st.donePads}/${st.totalPads}</div>
+        <div class="ch-stats"><span>Toplam: ${state.totalEarned.toLocaleString('tr-TR')}₺</span><span class="ch-ok">MAKS BÖLÜM</span></div>
+      `;
+    } else {
+      const btnText = st.canAdvance
+        ? `Bölüm ${st.nextChapter.num}: ${st.nextChapter.name}'e Geç (×${st.nextChapter.mult})`
+        : !st.allPadsDone
+          ? `Önce Tüm Alanları Aç (${st.donePads}/${st.totalPads})`
+          : `Kazanç Hedefi (${st.chapterEarned.toLocaleString('tr-TR')} / ${st.targetEarned.toLocaleString('tr-TR')}₺)`;
+      chCard.innerHTML = `
+        <div class="ch-head">
+          <span class="ch-title">B.${st.chapter.num} ${st.chapter.name} → ${st.nextChapter.name}</span>
+          <span class="ch-mult">×${st.chapter.mult.toFixed(1)}</span>
+        </div>
+        <div class="ch-bars">
+          <div class="ch-bar-row">
+            <span>Alanlar</span>
+            <div class="ch-track"><div class="ch-fill ${st.allPadsDone ? 'ok' : ''}" style="width:${padPct}%"></div></div>
+            <span class="ch-num">${st.donePads}/${st.totalPads}</span>
+          </div>
+          <div class="ch-bar-row">
+            <span>Kazanç</span>
+            <div class="ch-track"><div class="ch-fill ${st.earnedOk ? 'ok' : 'gold'}" style="width:${earnPct}%"></div></div>
+            <span class="ch-num">${st.chapterEarned.toLocaleString('tr-TR')}/${st.targetEarned.toLocaleString('tr-TR')}₺</span>
+          </div>
+        </div>
+        <button type="button" class="ch-btn" ${st.canAdvance ? '' : 'disabled'}>${btnText}</button>
+      `;
+      const btn = chCard.querySelector('.ch-btn');
+      if (st.canAdvance && btn) {
+        btn.addEventListener('click', () => {
+          audio.unlock();
+          advanceChapter();
+        });
+      }
+    }
+    body.appendChild(chCard);
+
     Object.keys(config.UPGRADES).forEach((k) => {
       const up = config.UPGRADES[k];
       const lv = state.upgrades[k] || 0;
@@ -935,6 +1141,8 @@
   }
 
   function renderNow(dt) {
+    const padCosts = {};
+    config.PADS.forEach((p) => { padCosts[p.id] = getPadCost(p); });
     world3d.updateWorld(dt, animTime, {
       unlocked: state.unlocked,
       stationTrays,
@@ -945,6 +1153,7 @@
       tableRuntime,
       visiblePads: config.PADS.filter(isPadVisible),
       padPaid: state.padPaid,
+      padCosts,
       playerPos: player,
     });
     updateHud();
@@ -965,6 +1174,7 @@
     els.cashVal = document.getElementById('cash-val');
     els.zoneLabel = document.getElementById('zone-label');
     els.zoneFill = document.getElementById('zone-fill');
+    els.btnChapterReady = document.getElementById('btn-chapter-ready');
     els.btnUpgrade = document.getElementById('btn-upgrade');
     els.btnMute = document.getElementById('btn-mute');
     els.btnSettings = document.getElementById('btn-settings');
@@ -984,12 +1194,20 @@
     state = storage.load();
     audio.init(state.settings.soundMuted);
     world3d.init(canvasEl);
+    applyChapterTheme();
     resetRuntimeWorld();
     bindInputs(canvasEl);
 
     spawnCustomer(false);
     spawnCustomer(false);
 
+    if (els.btnChapterReady) {
+      els.btnChapterReady.addEventListener('click', () => {
+        audio.unlock(); audio.playUiTap();
+        renderUpgradeModal();
+        els.modalUpgrade.hidden = false;
+      });
+    }
     els.btnUpgrade.addEventListener('click', () => {
       audio.unlock(); audio.playUiTap();
       renderUpgradeModal();
@@ -1024,6 +1242,7 @@
         const keepMuted = state.settings.soundMuted;
         storage.clear();
         state = storage.createInitialState(keepMuted);
+        applyChapterTheme();
         resetRuntimeWorld();
         spawnCustomer(false);
       } finally {
@@ -1049,6 +1268,12 @@
       getExpressStock: () => expressStock,
       getCashPiles: () => ({ main: mainCash, express: expressCash }),
       getTables: () => tableRuntime,
+      getChapterStatus,
+      advanceChapter,
+      getPadCost: (padOrId) => {
+        const pad = typeof padOrId === 'string' ? config.PADS.find((x) => x.id === padOrId) : padOrId;
+        return pad ? getPadCost(pad) : 0;
+      },
       getThreeInfo: () => ({
         revision: window.THREE && window.THREE.REVISION,
         isWebGL2: world3d.getRenderer().capabilities.isWebGL2,

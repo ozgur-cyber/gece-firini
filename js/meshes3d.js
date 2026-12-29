@@ -621,9 +621,10 @@
       root,
       fillMesh,
       signMesh,
-      updateProgress(paid) {
-        const rem = Math.max(0, padCfg.cost - paid);
-        const ratio = Math.max(0.001, Math.min(1, paid / padCfg.cost));
+      updateProgress(paid, totalCost) {
+        const goal = totalCost || padCfg.cost;
+        const rem = Math.max(0, goal - paid);
+        const ratio = Math.max(0.001, Math.min(1, paid / Math.max(1, goal)));
         fillMesh.scale.x = ratio;
         fillMesh.position.x = -((1 - ratio) * (padCfg.w - 0.14)) / 2;
         if (rem !== lastRem) {
@@ -703,19 +704,89 @@
     const bodyGroup = new THREE.Group();
     root.add(bodyGroup);
 
-    const shirtMat = new THREE.MeshStandardMaterial({ color: opts.shirt || '#ef4444', roughness: 0.52 });
+    const isSuit = Boolean(opts.isSuit);
+    const jacketColor = isSuit ? (opts.suitColor || '#1e293b') : (opts.shirt || '#ef4444');
+    const shirtMat = new THREE.MeshStandardMaterial({ color: jacketColor, roughness: isSuit ? 0.42 : 0.52 });
     const skinMat = new THREE.MeshStandardMaterial({ color: opts.skin || '#fde2c4', roughness: 0.48 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
+    const pantsMat = new THREE.MeshStandardMaterial({
+      color: isSuit ? new THREE.Color(jacketColor).multiplyScalar(0.82) : 0x334155,
+      roughness: isSuit ? 0.46 : 0.65,
+    });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
 
-    // Rounded Capsule Torso
+    // Rounded Capsule Torso (Jacket when isSuit!)
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.36, 8, 14), shirtMat);
     torso.position.y = 0.78;
     torso.castShadow = true;
     bodyGroup.add(torso);
 
-    // Apron for player & helpers
-    if (opts.apron) {
+    // Tailored 3D Suit Details: white dress shirt front, lapels, tie/bow-tie, pocket square & gold pin!
+    if (isSuit) {
+      const whiteShirtMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36 });
+      const tieMat = new THREE.MeshStandardMaterial({ color: opts.tieColor || '#dc2626', roughness: 0.35 });
+
+      // Crisp white shirt V-panel nestled cleanly inside lapels
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.115), whiteShirtMat);
+      chest.position.set(0, 0.92, 0.22);
+      bodyGroup.add(chest);
+
+      // Left & right suit lapel collars
+      const lapelGeo = new THREE.BoxGeometry(0.105, 0.35, 0.072);
+      const lapL = new THREE.Mesh(lapelGeo, shirtMat);
+      lapL.position.set(-0.112, 0.91, 0.254);
+      lapL.rotation.z = -0.22;
+      const lapR = new THREE.Mesh(lapelGeo, shirtMat);
+      lapR.position.set(0.112, 0.91, 0.254);
+      lapR.rotation.z = 0.22;
+      bodyGroup.add(lapL, lapR);
+
+      // White collar wings framing tie/bow-tie
+      const colGeo = new THREE.BoxGeometry(0.085, 0.058, 0.055);
+      const colL = new THREE.Mesh(colGeo, whiteShirtMat);
+      colL.position.set(-0.068, 1.08, 0.246);
+      colL.rotation.z = -0.28;
+      const colR = new THREE.Mesh(colGeo, whiteShirtMat);
+      colR.position.set(0.068, 1.08, 0.246);
+      colR.rotation.z = 0.28;
+      bodyGroup.add(colL, colR);
+
+      if (opts.tieStyle === 'bow') {
+        const bowL = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.11, 8), tieMat);
+        bowL.rotation.z = -Math.PI / 2;
+        bowL.position.set(-0.058, 1.045, 0.302);
+        const bowR = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.11, 8), tieMat);
+        bowR.rotation.z = Math.PI / 2;
+        bowR.position.set(0.058, 1.045, 0.302);
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), tieMat);
+        knot.position.set(0, 1.045, 0.31);
+        bodyGroup.add(bowL, bowR, knot);
+      } else {
+        // Classic long necktie
+        const knot = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.056, 0.052), tieMat);
+        knot.position.set(0, 1.04, 0.304);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.26, 0.042), tieMat);
+        blade.position.set(0, 0.895, 0.304);
+        bodyGroup.add(knot, blade);
+      }
+
+      // Crisp white pocket square placed cleanly on breast pocket outside lapel
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.042, 0.032), whiteShirtMat);
+      pocket.position.set(0.185, 0.88, 0.245);
+      pocket.rotation.y = 0.45;
+      bodyGroup.add(pocket);
+
+      // Gold suit button(s)
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.8 });
+      const btn1 = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), goldMat);
+      btn1.position.set(0, 0.67, 0.292);
+      bodyGroup.add(btn1);
+      if (opts.goldPin) {
+        const pin = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), goldMat);
+        pin.position.set(-0.132, 0.96, 0.30);
+        bodyGroup.add(pin);
+      }
+    } else if (opts.apron) {
+      // Apron for player & bakery helpers
       const apron = new THREE.Mesh(
         new THREE.CylinderGeometry(0.29, 0.31, 0.44, 14, 1, false, -Math.PI * 0.38, Math.PI * 0.76),
         new THREE.MeshStandardMaterial({ color: opts.apron, roughness: 0.55 })
@@ -742,7 +813,7 @@
     chR.position.x = 0.15;
     bodyGroup.add(eyeL, eyeR, chL, chR);
 
-    // Chef toque, cap, or varied customer hair!
+    // Chef toque, sleek groomed hair (for suited staff!), cap, or varied customer hair!
     if (opts.isChef) {
       const hatMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.26, 0.16, 16), hatMat);
@@ -752,6 +823,15 @@
       puff.position.y = 1.74;
       puff.castShadow = true;
       bodyGroup.add(band, puff);
+    } else if (isSuit) {
+      const hairMat = new THREE.MeshStandardMaterial({ color: opts.hairColor || '#1e293b', roughness: 0.45 });
+      const slick = new THREE.Mesh(new THREE.SphereGeometry(0.282, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+      slick.position.y = 1.39;
+      slick.rotation.x = -0.22;
+      const wave = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.18), hairMat);
+      wave.position.set(0.03, 1.60, 0.11);
+      wave.rotation.z = -0.14;
+      bodyGroup.add(slick, wave);
     } else {
       const hairMat = new THREE.MeshStandardMaterial({ color: opts.hat || '#7c2d12', roughness: 0.6 });
       const dome = new THREE.Mesh(new THREE.SphereGeometry(0.285, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);

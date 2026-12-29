@@ -4,7 +4,8 @@
   const Firin = (window.Firin = window.Firin || {});
   const config = Firin.config;
 
-  const SAVE_KEY = 'gece_firini_save_v5';
+  const SAVE_KEY = 'gece_firini_save_v6';
+  const PREV_SAVE_KEY = 'gece_firini_save_v5';
   let resetting = false;
 
   function createInitialState(keepMuted) {
@@ -21,8 +22,11 @@
     config.PADS.forEach((p) => { padPaid[p.id] = 0; });
 
     return {
-      schemaVersion: 5,
-      cash: 45, // Instant fun rhythm: serve first 2-3 guests -> sweep cash -> unlock 2nd table!
+      schemaVersion: 6,
+      chapterIndex: 0,
+      chapterEarned: 0,
+      completedChapters: [],
+      cash: config.getChapter(0).startCash, // Instant fun rhythm: serve first 2-3 guests -> sweep cash -> unlock 2nd table!
       totalEarned: 0,
       unlocked: { zones, stations, tables, staff },
       padPaid,
@@ -33,11 +37,26 @@
     };
   }
 
-  function sanitize(raw) {
-    if (!raw || typeof raw !== 'object' || raw.schemaVersion !== 5) return null;
+  function sanitize(raw, allowV5) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.schemaVersion !== 6 && !(allowV5 && raw.schemaVersion === 5)) return null;
+    const isMigration = raw.schemaVersion === 5;
     const base = createInitialState(Boolean(raw.settings && raw.settings.soundMuted));
+
+    if (!isMigration && Number.isFinite(raw.chapterIndex)) {
+      base.chapterIndex = Math.max(0, Math.min(config.CHAPTERS.length - 1, Math.floor(raw.chapterIndex)));
+    }
     if (Number.isFinite(raw.cash)) base.cash = Math.max(0, Math.round(raw.cash));
     if (Number.isFinite(raw.totalEarned)) base.totalEarned = Math.max(0, Math.round(raw.totalEarned));
+    if (!isMigration && Number.isFinite(raw.chapterEarned)) {
+      base.chapterEarned = Math.max(0, Math.round(raw.chapterEarned));
+    } else if (isMigration) {
+      base.chapterEarned = base.totalEarned;
+    }
+    if (!isMigration && Array.isArray(raw.completedChapters)) {
+      const validIds = new Set(config.CHAPTERS.map((c) => c.id));
+      base.completedChapters = raw.completedChapters.filter((id) => validIds.has(id));
+    }
 
     if (raw.unlocked && typeof raw.unlocked === 'object') {
       if (raw.unlocked.zones) {
@@ -64,7 +83,8 @@
     if (raw.padPaid && typeof raw.padPaid === 'object') {
       config.PADS.forEach((p) => {
         if (Number.isFinite(raw.padPaid[p.id])) {
-          base.padPaid[p.id] = Math.max(0, Math.min(p.cost, Math.round(raw.padPaid[p.id])));
+          const maxCost = config.getPadCost(p, base.chapterIndex);
+          base.padPaid[p.id] = Math.max(0, Math.min(maxCost, Math.round(raw.padPaid[p.id])));
         }
       });
     }
@@ -87,8 +107,19 @@
   function load() {
     try {
       const txt = window.localStorage.getItem(SAVE_KEY);
-      if (!txt) return createInitialState(false);
-      return sanitize(JSON.parse(txt)) || createInitialState(false);
+      if (txt) {
+        const parsed = sanitize(JSON.parse(txt), false);
+        if (parsed) return parsed;
+      }
+      const oldTxt = window.localStorage.getItem(PREV_SAVE_KEY);
+      if (oldTxt) {
+        const migrated = sanitize(JSON.parse(oldTxt), true);
+        if (migrated) {
+          save(migrated);
+          return migrated;
+        }
+      }
+      return createInitialState(false);
     } catch (_) {
       return createInitialState(false);
     }
@@ -106,7 +137,13 @@
   }
 
   function clear() {
-    try { window.localStorage.removeItem(SAVE_KEY); return true; } catch (_) { return false; }
+    try {
+      window.localStorage.removeItem(SAVE_KEY);
+      window.localStorage.removeItem(PREV_SAVE_KEY);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Firin.storage = Object.freeze({

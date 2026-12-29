@@ -310,7 +310,7 @@
     },
   ];
 
-  // Autonomous 3D Helpers
+  // 10 Autonomous 3D Helpers (Waiters & Cashier wear tailored 3D suits!)
   const STAFF_DEFS = {
     cirak: {
       id: 'cirak',
@@ -325,11 +325,14 @@
     },
     garson: {
       id: 'garson',
-      name: 'Garson',
+      name: 'Garson (Takımlı)',
       role: 'Masa Temizliği',
-      shirt: '#8b5cf6',
-      hat: '#6d28d9',
-      apron: '#f8fafc',
+      isSuit: true,
+      suitColor: '#1e293b',
+      tieColor: '#dc2626',
+      tieStyle: 'bow',
+      hairColor: '#2c1b0e',
+      shirt: '#1e293b',
       homeX: -1.4,
       homeZ: 0.4,
       baseSpeed: 4.6,
@@ -337,7 +340,7 @@
     cayci: {
       id: 'cayci',
       name: 'Çaycı',
-      role: 'Çay & Paket Servis',
+      role: 'Çay & Poğaça Taşıyıcı',
       shirt: '#db2777',
       hat: '#be185d',
       apron: '#fef3c7',
@@ -345,16 +348,55 @@
       homeZ: -2.2,
       baseSpeed: 4.5,
     },
+    garson2: {
+      id: 'garson2',
+      name: 'Lacivert Garson',
+      role: 'Çay Köşesi Temizlik',
+      isSuit: true,
+      suitColor: '#1e3a5f',
+      tieColor: '#fbbf24',
+      tieStyle: 'long',
+      hairColor: '#3b2416',
+      shirt: '#1e3a5f',
+      homeX: -10.8,
+      homeZ: 0.3,
+      baseSpeed: 4.7,
+    },
+    cirak2: {
+      id: 'cirak2',
+      name: 'Gece Çırağı',
+      role: 'Hızlı Taşıyıcı',
+      shirt: '#0d9488',
+      hat: '#0f766e',
+      apron: '#f0fdfa',
+      homeX: -11.0,
+      homeZ: -1.2,
+      baseSpeed: 4.6,
+    },
     kasiyer: {
       id: 'kasiyer',
-      name: 'Kasiyer',
+      name: 'Kasiyer (Takımlı)',
       role: 'Hızlı Kasa & Gel-Al',
-      shirt: '#16a34a',
-      hat: '#15803d',
-      apron: '#fef9c3',
+      isSuit: true,
+      suitColor: '#1f2937',
+      tieColor: '#22c55e',
+      tieStyle: 'bow',
+      hairColor: '#1e293b',
+      shirt: '#1f2937',
       homeX: 3.3,
       homeZ: -1.2,
-      baseSpeed: 4.0,
+      baseSpeed: 4.2,
+    },
+    komi: {
+      id: 'komi',
+      name: 'Ekspres Komi',
+      role: 'Paket Penceresi',
+      shirt: '#d97706',
+      hat: '#b45309',
+      apron: '#fffbeb',
+      homeX: 8.6,
+      homeZ: 0.6,
+      baseSpeed: 4.8,
     },
     usta: {
       id: 'usta',
@@ -365,11 +407,40 @@
       apron: '#fff7ed',
       homeX: -1.5,
       homeZ: -8.6,
-      baseSpeed: 4.7,
+      baseSpeed: 4.8,
+    },
+    garson3: {
+      id: 'garson3',
+      name: 'VIP Teras Garsonu',
+      role: 'Teras & VIP Servis',
+      isSuit: true,
+      suitColor: '#4c1d24',
+      tieColor: '#fde68a',
+      tieStyle: 'bow',
+      hairColor: '#1c1917',
+      shirt: '#4c1d24',
+      homeX: -5.5,
+      homeZ: 8.0,
+      baseSpeed: 4.8,
+    },
+    garson4: {
+      id: 'garson4',
+      name: 'Baş Garson (Şef)',
+      role: 'Tüm Salon & Servis',
+      isSuit: true,
+      suitColor: '#111827',
+      tieColor: '#f59e0b',
+      tieStyle: 'long',
+      goldPin: true,
+      hairColor: '#475569',
+      shirt: '#111827',
+      homeX: -4.2,
+      homeZ: -7.2,
+      baseSpeed: 5.0,
     },
   };
 
-  // 17 Floor Unlock Pads across the 5 Zones for 25+ minutes of continuous progression!
+  // 23 Floor Unlock Pads across 5 Zones
   const PADS = [
     // --- Zone 1 ---
     {
@@ -413,12 +484,12 @@
     {
       id: 'pad_garson',
       zone: 1,
-      title: 'Garson (Temizlik)',
+      title: 'Garson (Takımlı)',
       cost: 480,
-      color: '#8b5cf6',
+      color: '#334155',
       x: 0.1,
       z: 0.8,
-      w: 2.2,
+      w: 2.3,
       d: 1.6,
       requires: 'pad_zone2',
       unlock: { kind: 'staff', id: 'garson' },
@@ -477,6 +548,32 @@
       requires: 'pad_pogaca',
       unlock: { kind: 'staff', id: 'cayci' },
     },
+    {
+      id: 'pad_garson2',
+      zone: 2,
+      title: 'Lacivert Garson',
+      cost: 760,
+      color: '#1e3a5f',
+      x: -10.8,
+      z: 0.1,
+      w: 2.3,
+      d: 1.6,
+      requires: 'pad_t3',
+      unlock: { kind: 'staff', id: 'garson2' },
+    },
+    {
+      id: 'pad_cirak2',
+      zone: 2,
+      title: 'Gece Çırağı',
+      cost: 840,
+      color: '#0d9488',
+      x: -10.8,
+      z: -2.5,
+      w: 2.2,
+      d: 1.6,
+      requires: 'pad_cayci',
+      unlock: { kind: 'staff', id: 'cirak2' },
+    },
 
     // --- Zone 3 Gate & Pads (Gel-Al Paket) ---
     {
@@ -495,15 +592,28 @@
     {
       id: 'pad_kasiyer',
       zone: 3,
-      title: 'Hızlı Kasiyer',
+      title: 'Kasiyer (Takımlı)',
       cost: 880,
-      color: '#22c55e',
+      color: '#16a34a',
       x: 8.2,
       z: -2.6,
-      w: 2.2,
+      w: 2.3,
       d: 1.6,
       requiresZone: 3,
       unlock: { kind: 'staff', id: 'kasiyer' },
+    },
+    {
+      id: 'pad_komi',
+      zone: 3,
+      title: 'Ekspres Komi',
+      cost: 1020,
+      color: '#d97706',
+      x: 8.6,
+      z: 2.6,
+      w: 2.2,
+      d: 1.6,
+      requires: 'pad_kasiyer',
+      unlock: { kind: 'staff', id: 'komi' },
     },
 
     // --- Zone 4 Gate & Pads (Börek & Künefe) ---
@@ -572,6 +682,19 @@
       requires: 'pad_kunefe',
       unlock: { kind: 'staff', id: 'usta' },
     },
+    {
+      id: 'pad_garson4',
+      zone: 4,
+      title: 'Baş Garson (Şef)',
+      cost: 2650,
+      color: '#111827',
+      x: -4.2,
+      z: -7.0,
+      w: 2.4,
+      d: 1.7,
+      requires: 'pad_usta',
+      unlock: { kind: 'staff', id: 'garson4' },
+    },
 
     // --- Zone 5 Gate & Pads (Bahçe & VIP Teras) ---
     {
@@ -601,6 +724,19 @@
       unlock: { kind: 'table', id: 't8' },
     },
     {
+      id: 'pad_garson3',
+      zone: 5,
+      title: 'VIP Teras Garsonu',
+      cost: 2950,
+      color: '#7f1d1d',
+      x: -5.4,
+      z: 7.4,
+      w: 2.4,
+      d: 1.6,
+      requires: 'pad_t8',
+      unlock: { kind: 'staff', id: 'garson3' },
+    },
+    {
       id: 'pad_vip',
       zone: 5,
       title: 'VIP Bahçe Locası (×2)',
@@ -612,6 +748,70 @@
       d: 1.9,
       requires: 'pad_t8',
       unlock: { kind: 'table', id: 't9_vip' },
+    },
+  ];
+
+  // Prestige Chapters — unlocked when ALL pads are bought AND total chapter earnings >= targetEarned!
+  const CHAPTERS = [
+    {
+      id: 'umraniye',
+      num: 1,
+      name: 'Ümraniye',
+      subtitle: 'Sıcak Mahalle Başlangıcı',
+      mult: 1.0,
+      targetEarned: 28000,
+      padCostScale: 1.0,
+      startCash: 45,
+      skyHex: 0x87cefa,
+      grassHex: 0x86efac,
+    },
+    {
+      id: 'kadikoy',
+      num: 2,
+      name: 'Kadıköy',
+      subtitle: 'Gece Çarşısı Şubesi',
+      mult: 1.6,
+      targetEarned: 85000,
+      padCostScale: 1.35,
+      startCash: 160,
+      skyHex: 0x93c5fd,
+      grassHex: 0x6ee7b7,
+    },
+    {
+      id: 'besiktas',
+      num: 3,
+      name: 'Beşiktaş',
+      subtitle: 'Sahil & Maç Meydanı',
+      mult: 2.5,
+      targetEarned: 210000,
+      padCostScale: 1.75,
+      startCash: 340,
+      skyHex: 0xfed7aa,
+      grassHex: 0x86efac,
+    },
+    {
+      id: 'taksim',
+      num: 4,
+      name: 'Taksim',
+      subtitle: 'İstiklal Gece Akını',
+      mult: 3.8,
+      targetEarned: 480000,
+      padCostScale: 2.25,
+      startCash: 650,
+      skyHex: 0xddd6fe,
+      grassHex: 0x6ee7b7,
+    },
+    {
+      id: 'bebek',
+      num: 5,
+      name: 'Bebek Boğaz',
+      subtitle: 'Altın Efsane Şube',
+      mult: 6.0,
+      targetEarned: 0, // Final master chapter
+      padCostScale: 2.9,
+      startCash: 1200,
+      skyHex: 0x67e8f9,
+      grassHex: 0x4ade80,
     },
   ];
 
@@ -648,6 +848,15 @@
     },
   };
 
+  function getChapter(idx) {
+    return CHAPTERS[Math.max(0, Math.min(CHAPTERS.length - 1, Math.floor(idx || 0)))];
+  }
+
+  function getPadCost(pad, chapterIdx) {
+    const ch = getChapter(chapterIdx);
+    return Math.round(pad.cost * ch.padCostScale);
+  }
+
   Firin.config = Object.freeze({
     ZONES,
     PRODUCTS,
@@ -657,6 +866,9 @@
     TABLES,
     STAFF_DEFS,
     PADS,
+    CHAPTERS,
     UPGRADES,
+    getChapter,
+    getPadCost,
   });
 })();
