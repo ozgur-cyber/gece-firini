@@ -522,14 +522,26 @@
       ui.announce('Kayıt okunamadı, yeni dükkân açıldı');
     }
 
-    // Gesture unlock safeguard & Safari pinch zoom safeguard
+    // Gesture unlock safeguard & non-trapping Safari pinch guard:
+    // Allow zooming back out whenever already zoomed in or pinching outward.
     const unlockHandler = () => audio.unlock();
+    const isZoomedIn = () =>
+      Boolean(window.visualViewport && window.visualViewport.scale > 1.01);
     document.addEventListener('pointerdown', unlockHandler, { passive: true });
     document.addEventListener('touchstart', unlockHandler, { passive: true });
     document.addEventListener('keydown', unlockHandler, { passive: true });
     document.addEventListener(
       'gesturestart',
       (e) => {
+        if (isZoomedIn() || (e.scale && e.scale < 1)) return;
+        e.preventDefault();
+      },
+      { passive: false }
+    );
+    document.addEventListener(
+      'gesturechange',
+      (e) => {
+        if (isZoomedIn() || (e.scale && e.scale < 1)) return;
         e.preventDefault();
       },
       { passive: false }

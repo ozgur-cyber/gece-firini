@@ -420,7 +420,7 @@
   height: 46%;
   border-radius: 16px;
   pointer-events: auto;
-  touch-action: none;
+  touch-action: manipulation;
   background: transparent;
 }
 

@@ -168,12 +168,14 @@ summary:focus-visible {
   overscroll-behavior: none;
 }
 
-/* Non-scrolling chrome zones lock rubber-band pan/zoom */
+/* Use manipulation (not none) so double-tap zoom stays disabled
+ * while iOS Safari users can always pinch back out if zoomed in.
+ */
 .hud,
 .shop-scene,
 .bottom-nav,
 .modal-backdrop {
-  touch-action: none;
+  touch-action: manipulation;
 }
 
 /* Scrollable bottom drawer */
