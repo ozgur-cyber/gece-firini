@@ -830,10 +830,21 @@
     window.addEventListener('keydown', (e) => { keys[e.code] = true; audio.unlock(); });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-    // Non-trapping iOS Safari pinch guard
-    const isZoomed = () => Boolean(window.visualViewport && window.visualViewport.scale > 1.01);
-    document.addEventListener('gesturestart', (e) => { if (!isZoomed() && (!e.scale || e.scale >= 1)) e.preventDefault(); }, { passive: false });
-    document.addEventListener('gesturechange', (e) => { if (!isZoomed() && (!e.scale || e.scale >= 1)) e.preventDefault(); }, { passive: false });
+    // Strictly prevent iOS Safari pinch and double-tap zoom
+    const preventZoom = (e) => {
+      e.preventDefault();
+    };
+    document.addEventListener('gesturestart', preventZoom, { passive: false });
+    document.addEventListener('gesturechange', preventZoom, { passive: false });
+    document.addEventListener('gestureend', preventZoom, { passive: false });
+    document.addEventListener('dblclick', preventZoom, { passive: false });
+    document.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches && e.touches.length > 1) e.preventDefault();
+      },
+      { passive: false }
+    );
   }
 
   function boot() {

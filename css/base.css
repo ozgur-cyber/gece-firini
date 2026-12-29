@@ -41,7 +41,9 @@ button {
   font-family: inherit;
   color: inherit;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 [hidden] { display: none !important; }
@@ -55,6 +57,10 @@ button {
   height: 100dvh;
   display: block;
   touch-action: none;
+  overscroll-behavior: none;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Minimal Floating Top Pills (Pizza Ready HUD) */
@@ -68,12 +74,18 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) 6px calc(var(--safe-left) + 12px);
+  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) 10px calc(var(--safe-left) + 12px);
   pointer-events: none;
+  touch-action: none;
+  overscroll-behavior: none;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .hud-overlay > * {
   pointer-events: auto;
+  flex-shrink: 0;
 }
 
 .pill-cash {
@@ -115,6 +127,8 @@ button {
 
 .pill-branch {
   flex: 1 1 auto;
+  flex-shrink: 1;
+  min-width: 0;
   max-width: 158px;
   background: #ffffff;
   border: 2.5px solid var(--ink);
@@ -194,6 +208,11 @@ button {
   pointer-events: none;
   box-shadow: 0 3px 0 rgba(59, 40, 32, 0.18);
   white-space: nowrap;
+  touch-action: none;
+  overscroll-behavior: none;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Single floating toast */
@@ -203,7 +222,13 @@ button {
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;
+  padding-bottom: 6px;
   pointer-events: none;
+  touch-action: none;
+  overscroll-behavior: none;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .toast-pill {
   padding: 8px 16px;
@@ -227,6 +252,11 @@ button {
   align-items: center;
   justify-content: center;
   padding: 18px;
+  touch-action: none;
+  overscroll-behavior: none;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .modal-card {
   width: 100%;
@@ -239,6 +269,11 @@ button {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  touch-action: none;
+  overscroll-behavior: none;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .modal-title {
   font-size: 19px;
